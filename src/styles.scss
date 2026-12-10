@@ -346,8 +346,6 @@ details.more > .in { padding: 0 26px 20px; }
 .lvl:has(.dot) { width: fit-content; align-self: flex-start; }
 
 /* ---------- ORTAK SAYFA KALIBI: özet satırı + solda liste + sağda detay ---------- */
-.split { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
-.split > .lst { position: sticky; top: 84px; max-height: calc(100vh - 104px); display: flex; flex-direction: column; overflow: hidden; }
 .lst > .toolbar { flex-direction: column; align-items: stretch; padding: 14px; gap: 10px; }
 .lst > .toolbar .seg { gap: 6px; flex-wrap: nowrap; }
 .lst > .toolbar .seg button { flex: 1 1 auto; padding: 0 9px; font-size: 13px; gap: 6px; }
@@ -358,11 +356,6 @@ details.more > .in { padding: 0 26px 20px; }
 .lst > .ilist { overflow: auto; }
 .lst .it { padding: 12px 16px; gap: 12px; }
 .lst .it .sub { display: flex; align-items: center; gap: 6px; }
-.split > .empty-s { min-height: 240px; }
-@media (max-width: 1100px) {
-  .split { grid-template-columns: minmax(0, 1fr); }
-  .split > .lst { position: static; max-height: 460px; }
-}
 
 /* Detay sayfası: geri bağlantısı */
 .back { display: inline-flex; align-items: center; gap: 4px; margin: 0 2px 12px; font-size: 14px; font-weight: 500; color: var(--text-2); text-decoration: none; }
