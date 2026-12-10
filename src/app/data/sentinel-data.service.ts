@@ -1,0 +1,127 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { ALERTS, CANNED_ANSWERS, DEDUP_RULES, IGNORE_RULES, RAG_DOCS } from './mock-ops';
+import { INCIDENTS } from './mock-incidents';
+import { CONSULTANTS, TENANTS } from './mock-tenants';
+import { SOLMAN_ALERTS } from './solman';
+import { Alert, ChatMessage, Incident, IncidentStatus, Tenant } from './models';
+
+/** Prototip rolleri */
+export type Role = 'customer' | 'ops' | 'basis';
+export interface Session { role: Role; name: string; title: string; initials: string; email: string; tenantId?: string; }
+
+export const ROLE_INFO: Record<Role, { label: string; desc: string; icon: string; home: string; areas: string[] }> = {
+  customer: { label: 'Müşteri kullanıcısı', desc: 'Şirketinizin SAP olaylarını izleyin', icon: 'building', home: '/portal/genel-bakis', areas: ['portal'] },
+  ops: { label: 'BTC Operasyon', desc: 'Tüm müşterileri izleyin, olayları atayın', icon: 'monitor', home: '/merkez/izleme', areas: ['home', 'merkez', 'portal'] },
+  basis: { label: 'Müşteri IT / Basis', desc: "Sunucudaki Agent'ı yönetin", icon: 'server', home: '/agent', areas: ['agent', 'portal'] },
+};
+const SESSION_KEY = 'btc-sentinel-session';
+
+/**
+ * Prototip veri katmanı. Gerçek sistemde BTC Sentinel Core REST API'si (tenant_id filtresi
+ * API Gateway'de zorlanır) bu servisin yerini alır.
+ */
+@Injectable({ providedIn: 'root' })
+export class SentinelDataService {
+  readonly tenants = signal<Tenant[]>(TENANTS);
+  readonly incidents = signal<Incident[]>(INCIDENTS);
+  readonly alerts = signal<Alert[]>(ALERTS);
+  readonly consultants = signal(CONSULTANTS);
+  readonly ragDocs = signal(RAG_DOCS);
+  readonly dedupRules = signal(DEDUP_RULES);
+  readonly ignoreRules = signal(IGNORE_RULES);
+  /** Müşteri SolMan'lerinden gelen e-posta alarmları (tekilleştirilmiş) */
+  readonly solman = signal(SOLMAN_ALERTS);
+
+  /** Müşteri portalında oturum açmış kiracı (Tenant Isolation simülasyonu) */
+  readonly currentTenantId = signal(this.loadSession()?.tenantId ?? 'TNT-1001');
+  readonly currentTenant = computed(() => this.tenants().find(t => t.tenant_id === this.currentTenantId())!);
+  readonly tenantIncidents = computed(() => this.incidents().filter(i => i.tenant_id === this.currentTenantId()));
+
+  /** Oturum (prototip: tarayıcıda saklanır) */
+  readonly session = signal<Session | null>(this.loadSession());
+
+  private loadSession(): Session | null {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null'); } catch { return null; }
+  }
+
+  login(s: Session) {
+    this.session.set(s);
+    localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    if (s.tenantId) this.currentTenantId.set(s.tenantId);
+  }
+
+  logout() {
+    this.session.set(null);
+    localStorage.removeItem(SESSION_KEY);
+  }
+
+  /** Müşteri rolleri yalnızca kendi şirketini görür; BTC operasyon müşteri seçebilir */
+  readonly tenantLocked = computed(() => this.session()?.role !== 'ops');
+
+  readonly toasts = signal<{ id: number; type: 'success' | 'info' | 'warn' | 'error'; title: string; text: string }[]>([]);
+  private toastId = 0;
+
+  notify(text: string, type: 'success' | 'info' | 'warn' | 'error' = 'success', title = 'Tamam') {
+    const id = ++this.toastId;
+    this.toasts.update(t => [...t, { id, type, title, text }]);
+    setTimeout(() => this.toasts.update(t => t.filter(x => x.id !== id)), 3800);
+  }
+
+  tenantById(id: string) { return this.tenants().find(t => t.tenant_id === id); }
+
+  updateIncident(id: string, patch: Partial<Incident>) {
+    this.incidents.update(list => list.map(i => (i.incident_id === id ? { ...i, ...patch } : i)));
+  }
+
+  setStatus(id: string, status: IncidentStatus, label: string, actor: string, action: string) {
+    const inc = this.incidents().find(i => i.incident_id === id);
+    if (!inc) return;
+    this.updateIncident(id, {
+      status, status_label: label,
+      timeline: [...inc.timeline, { time: this.now(), actor, action, kind: actor.includes('Key User') ? 'customer' : 'consultant' }],
+    });
+  }
+
+  addComment(id: string, actor: string, text: string, kind: 'customer' | 'consultant') {
+    const inc = this.incidents().find(i => i.incident_id === id);
+    if (!inc) return;
+    this.updateIncident(id, { timeline: [...inc.timeline, { time: this.now(), actor, action: text, kind }] });
+  }
+
+  reassign(id: string, consultantName: string) {
+    const c = this.consultants().find(x => x.name === consultantName);
+    const inc = this.incidents().find(i => i.incident_id === id);
+    if (!c || !inc) return;
+    this.updateIncident(id, {
+      assigned_consultant: { name: c.name, role: c.role, active_tickets: c.active_tickets + 1 },
+      status: 'ASSIGNED', status_label: 'Danışmana Atandı',
+      timeline: [...inc.timeline, { time: this.now(), actor: 'Operasyon', action: `Vaka ${c.name} danışmanına yeniden atandı.`, kind: 'consultant' }],
+    });
+  }
+
+  acknowledgeAlert(id: string, who: string) {
+    this.alerts.update(list => list.map(a => (a.id === id ? { ...a, acknowledged_by: who } : a)));
+  }
+
+  acknowledgeSolman(id: string, who: string) {
+    this.solman.update(list => list.map(a => (a.id === id || a.parent_id === id ? { ...a, acknowledged_by: who } : a)));
+  }
+
+  /** Chatbot simülasyonu – anahtar kelime eşleşmesi */
+  answer(question: string): ChatMessage {
+    const q = question.toLocaleLowerCase('tr');
+    const hit = CANNED_ANSWERS.map(a => ({ a, score: a.keywords.filter(k => q.includes(k)).length }))
+      .sort((x, y) => y.score - x.score)[0];
+    if (hit && hit.score > 0) return { role: 'bot', ...hit.a.answer };
+    return {
+      role: 'bot', mode: 'RAG',
+      text: `Bu soruyu **${this.currentTenant().short_name}** izole veri alanında aradım ancak yüksek güvenle eşleşen bir sonuç bulamadım. Sorunuzu bir BTC danışmanına aktarabilirim veya hazır soru şablonlarından birini deneyebilirsiniz.`,
+      actions: true,
+    };
+  }
+
+  now() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+}

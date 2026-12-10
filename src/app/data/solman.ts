@@ -1,0 +1,257 @@
+import { Severity } from './models';
+
+/* =========================================================================
+   SAP Solution Manager (SolMan) e-posta alarmları
+   Müşterinin SolMan'i (MAI) alarmları e-postayla gönderir. BTC Sentinel bu
+   e-postaları okur, alanları ayrıştırır, aynı alarmı tek kayıtta toplar ve
+   birbirine bağlı alarmları kök nedenin altında gruplar.
+   Aşağıdaki örnekler gerçek alarm biçiminden üretilmiş ANONİM verilerdir:
+   müşteri, sunucu, sistem kodu ve IP adresleri uydurmadır.
+   ========================================================================= */
+
+export type SolmanRating = 'Red' | 'Yellow' | 'Green';
+export type SolmanCategory = 'Availability' | 'Exceptions' | 'Performance';
+export type SolmanMoType = 'Host (Server)' | 'Database' | 'Technical Instance';
+
+/** SolMan alarm detayındaki alt ölçüm satırı (ör. bir sunucudaki her disk) */
+export interface SolmanMetric { metric: string; object: string; first: SolmanRating; last: SolmanRating; }
+
+/** Ayrıştırılmış ve tekilleştirilmiş SolMan alarmı */
+export interface SolmanAlert {
+  id: string;
+  tenant_id: string;
+  tenant_name: string;
+  /** E-postadaki ham alanlar */
+  sender: string;
+  name: string;
+  start_time_raw: string;
+  end_time_raw: string;
+  managed_object: string;
+  managed_object_type: SolmanMoType;
+  rating: SolmanRating;
+  category: SolmanCategory;
+  text_value?: string;
+  metrics?: SolmanMetric[];
+  /** Tekilleştirme: aynı alarm (ad + nesne) için gelen e-posta sayısı ve son e-posta saati */
+  mail_count: number;
+  last_mail: string;
+  /** İlişkilendirme: bu alarm başka bir alarmın sonucuysa kök alarmın kimliği */
+  parent_id?: string;
+  correlation_reason?: string;
+  /** Agent tarafında aynı soruna bağlı olay */
+  incident_id?: string;
+  acknowledged_by?: string;
+}
+
+/* ---------- Managed Object ayrıştırma ---------- */
+
+export interface ParsedMo { sid: string; kind: 'Sunucu' | 'Veritabanı' | 'ABAP örneği' | 'Java örneği' | 'Teknik örnek'; host?: string; instance?: string; }
+
+/**
+ * SolMan Managed Object adını parçalarına ayırır.
+ *   PRD~ABAP~sapprd-app01_PRD_00  → sistem PRD, ABAP örneği, sunucu sapprd-app01, örnek 00
+ *   EGP00001                      → veritabanı, sistem EGP (SolMan DB adlandırması: SID + 00001)
+ *   TOP                           → veritabanı, sistem TOP
+ *   tosapprd01 (Host)             → sunucu
+ */
+export function parseManagedObject(mo: string, type: SolmanMoType): ParsedMo {
+  if (type === 'Host (Server)') return { sid: '', kind: 'Sunucu', host: mo };
+  if (type === 'Database') {
+    const m = /^([A-Z0-9]{3})(\d{5})?$/.exec(mo);
+    return { sid: m ? m[1] : mo, kind: 'Veritabanı' };
+  }
+  const m = /^([A-Z0-9]{3})~(ABAP|JAVA)~(.+)_\1_(\d{2})$/.exec(mo);
+  if (m) return { sid: m[1], kind: m[2] === 'ABAP' ? 'ABAP örneği' : 'Java örneği', host: m[3], instance: m[4] };
+  return { sid: mo.slice(0, 3), kind: 'Teknik örnek' };
+}
+
+/* ---------- Zaman: "TURKEY" ve "UTC+3" aynı dilim ---------- */
+
+/** "03.12.2026 10:00:36 TURKEY" → "03.12 10:00" (Türkiye saati) */
+export function normalizeTime(raw: string): string {
+  const m = /^(\d{2})\.(\d{2})\.\d{4} (\d{2}:\d{2})/.exec(raw);
+  return m ? `${m[1]}.${m[2]} ${m[3]}` : raw;
+}
+
+/* ---------- Önem derecesi ---------- */
+
+/** HTTP ping düşmüş ama RFC ping başarılıysa örnek tamamen kapalı değildir */
+export const isPartialOutage = (a: SolmanAlert) => /RFC Ping successful/i.test(a.text_value ?? '');
+
+/**
+ * Rating + Category → BTC önem derecesi (prototip kuralı, müşteri sözleşmesine göre ayarlanır)
+ *   Red + Availability → P1 (kısmi kesintide P2)
+ *   Red + Exceptions   → P2 (short dump artışı, ASE uyarısı P3)
+ *   Yellow             → P4
+ */
+export function solmanSeverity(a: SolmanAlert): Severity {
+  if (a.rating !== 'Red') return 'P4';
+  if (a.name === 'High Number of ABAP Short Dumps' || a.name === 'ASE Error Messages') return 'P3';
+  if (a.category === 'Availability') return isPartialOutage(a) ? 'P2' : 'P1';
+  return 'P2';
+}
+
+/* ---------- Alarm kataloğu: başlık ve çözüm adımları ---------- */
+
+export const SOLMAN_CATALOG: Record<string, { title: string; steps: string[] }> = {
+  'Host not available': {
+    title: 'Sunucu erişilemiyor',
+    steps: ['Sunucuya ağdan erişimi doğrulayın (ping, sanallaştırma konsolu).', 'Sunucu kapalıysa açılış sırasını izleyin: veritabanı, ardından SAP örnekleri.', 'Açılıştan sonra SM51 ve SMICM ile örneklerin ayağa kalktığını kontrol edin.'],
+  },
+  'ABAP Instance not available': {
+    title: 'ABAP örneği erişilemiyor',
+    steps: ['SM51 ile örneğin listede olup olmadığına bakın.', 'SMICM ile ICM durumunu ve HTTP/HTTPS portlarını kontrol edin.', 'dev_w* ve dev_icm iz dosyalarında hata arayın; gerekirse ICM\'i yeniden başlatın.'],
+  },
+  'Java instance not available': {
+    title: 'Java örneği erişilemiyor',
+    steps: ['sapcontrol -function GetProcessList ile süreçlerin durumuna bakın.', 'NWA / startPage erişimini tarayıcıdan deneyin.', 'std_server0.out ve defaultTrace dosyalarında hata arayın.'],
+  },
+  'Database Unavailable': {
+    title: 'Veritabanı erişilemiyor',
+    steps: ['Veritabanı süreçlerinin çalıştığını doğrulayın (HDB info / sapcontrol).', 'Disk ve log alanlarının dolu olmadığını kontrol edin.', 'Veritabanı açıldıktan sonra SAP örneklerinin yeniden bağlandığını izleyin.'],
+  },
+  'File System Full': {
+    title: 'Disk alanı doldu',
+    steps: ['Alarm detayında kırmızı olan dizini bulun.', 'Eski trace, log ve yedek dosyalarını temizleyin ya da arşivleyin.', 'Kalıcı çözüm için dizini genişletin; dolma nedenini (ör. alınamayan log yedekleri) giderin.'],
+  },
+  'Status of Most Recent Data Backup': {
+    title: 'Son veri yedeği başarısız',
+    steps: ['Yedekleme kataloğunda (HANA Cockpit / DBACOCKPIT) son yedeğin hata mesajını okuyun.', 'Yedek hedefinde boş alan ve erişim yetkisini kontrol edin.', 'Yedeği elle yeniden başlatın ve tamamlandığını doğrulayın.'],
+  },
+  'Status of Most Recent Log Backups': {
+    title: 'Log yedekleri alınamıyor',
+    steps: ['HANA alarm 38 ayrıntısında hangi servisin log yedeğinin başarısız olduğuna bakın.', 'Log yedek hedefinin (backint / dosya sistemi) erişilebilir ve boş alanı olduğunu doğrulayın.', 'Log yedekleri alınmazsa /hana/log dolar ve veritabanı durur; öncelik verin.'],
+  },
+  'ASE Error Messages': {
+    title: 'Veritabanı kaynak yetersizliği (ASE)',
+    steps: ['ASE error log\'da Severity 17 mesajının hangi kaynağı (kilit, bellek, alan) gösterdiğini bulun.', 'sp_monitorconfig ile kaynak kullanımını kontrol edin.', 'İlgili yapılandırma parametresini artırın ya da alanı genişletin.'],
+  },
+  'High Number of ABAP Short Dumps': {
+    title: 'ABAP short dump sayısı arttı',
+    steps: ['ST22\'de son dump\'ları hata türüne göre gruplayın.', 'Aynı dump tekrar ediyorsa ilgili BTC olayına bakın; Agent dump\'ları zaten topluyor olabilir.', 'Sistem kaynaklı dump\'larda (ör. TSV_TNEW_PAGE_ALLOC_FAILED) bellek ayarlarını inceleyin.'],
+  },
+};
+
+export const solmanTitle = (a: SolmanAlert) => SOLMAN_CATALOG[a.name]?.title ?? a.name;
+
+/** Alarmın teknik metninden çıkarılan kısa yorum */
+export function solmanInsight(a: SolmanAlert): string {
+  if (isPartialOutage(a)) return 'RFC ping başarılı, HTTP ping zaman aşımına uğradı: sistem kapalı değil, web/HTTP katmanı (ICM) yanıt vermiyor. Fiori ve web servisleri etkilenir, SAP GUI çalışır.';
+  const red = a.metrics?.find(m => m.last === 'Red');
+  if (red) return `Dolan dizin: ${red.metric}. Sunucudaki diğer ${(a.metrics?.length ?? 1) - 1} dizin normal.`;
+  const ping = /Ping to host: ([\d.]+) not successful/.exec(a.text_value ?? '');
+  if (ping) return `Sunucu ağdan yanıt vermiyor (${ping[1]}). Üzerindeki SAP örnekleri ve veritabanı da bu yüzden erişilemiyor.`;
+  const hanaAlert = /Alert ID=0*(\d+)/.exec(a.text_value ?? '');
+  if (hanaAlert) return `HANA'nın kendi alarmı (ID ${hanaAlert[1]}): son log yedekleri başarısız. Log alanı dolmadan çözülmeli.`;
+  const ase = /Severity (\d+): (.+?)(?:\s{2,}|$)/.exec(a.text_value ?? '');
+  if (ase) return `ASE hata seviyesi ${ase[1]} (${ase[2].trim()}): veritabanında bir kaynak (kilit, bellek ya da alan) tükeniyor.`;
+  const dumps = /Short Dumps on instance\s+\S+\s+(\d+)/.exec(a.text_value ?? '');
+  if (dumps) return `Bu örnekte ${dumps[1]} short dump oluştu.`;
+  if (/data backup failed/i.test(a.text_value ?? '')) return 'Son veri yedeği alınamadı. Güncel yedek olmadan veritabanı son haline geri döndürülemez.';
+  if (/java\.net\.SocketTimeoutException/.test(a.text_value ?? '')) return 'Java örneğinin başlangıç sayfası zaman aşımına uğradı: örnek yanıt vermiyor ya da aşırı yüklü.';
+  return 'Alarm detayında ek bilgi yok; SolMan alarm ekranından kontrol edin.';
+}
+
+/* ---------- Anonim örnek veri (03.12.2026) ---------- */
+
+const FS = (host: string, sid: string, redPath: string): SolmanMetric[] =>
+  ['/', '/usr/sap', `/usr/sap/${sid}`, '/sapmnt', '/hana/shared', `/hana/data/${sid}`, `/hana/log/${sid}`, '/hana/backup', '/tmp']
+    .map(p => ({ metric: p, object: host, first: p === redPath ? 'Red' : 'Green', last: p === redPath ? 'Red' : 'Green' }) as SolmanMetric);
+
+export const SOLMAN_ALERTS: SolmanAlert[] = [
+  // Trakya: sunucu düştü; üzerindeki ABAP örneği ve veritabanı da alarm verdi → tek kök neden
+  {
+    id: 'SM-3101', tenant_id: 'TNT-1005', tenant_name: 'Trakya Otomotiv', sender: 'SOLMAN <solman@trakya-otomotiv.example>',
+    name: 'Host not available', start_time_raw: '03.12.2026 16:05:12 TURKEY', end_time_raw: '03.12.2026 16:05:12 TURKEY',
+    managed_object: 'tosapprd01', managed_object_type: 'Host (Server)', rating: 'Red', category: 'Availability',
+    text_value: 'Ping to host: 10.40.3.21 not successful', mail_count: 14, last_mail: '17:10', incident_id: 'INC-2026-8496',
+  },
+  {
+    id: 'SM-3102', tenant_id: 'TNT-1005', tenant_name: 'Trakya Otomotiv', sender: 'SOLMAN <solman@trakya-otomotiv.example>',
+    name: 'ABAP Instance not available', start_time_raw: '03.12.2026 16:05:40 UTC+3', end_time_raw: '03.12.2026 16:05:40 UTC+3',
+    managed_object: 'TOP~ABAP~tosapprd01_TOP_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Availability',
+    mail_count: 13, last_mail: '17:10', parent_id: 'SM-3101', correlation_reason: 'Aynı sunucuda (tosapprd01) çalışıyor',
+  },
+  {
+    id: 'SM-3103', tenant_id: 'TNT-1005', tenant_name: 'Trakya Otomotiv', sender: 'SOLMAN <solman@trakya-otomotiv.example>',
+    name: 'Database Unavailable', start_time_raw: '03.12.2026 16:06:01 UTC+3', end_time_raw: '03.12.2026 16:06:01 UTC+3',
+    managed_object: 'TOP', managed_object_type: 'Database', rating: 'Red', category: 'Availability',
+    mail_count: 12, last_mail: '17:11', parent_id: 'SM-3101', correlation_reason: 'Veritabanı aynı sunucuda (tosapprd01)',
+  },
+
+  // Marmara: log yedekleri alınamıyor → /hana/log doluyor
+  {
+    id: 'SM-3104', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>',
+    name: 'Status of Most Recent Log Backups', start_time_raw: '03.12.2026 03:21:36 TURKEY', end_time_raw: '03.12.2026 03:21:36 TURKEY',
+    managed_object: 'MBW', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
+    text_value: 'Status of Most Recent Log Backup:Alert Text=3|Alert ID=038 MBW', mail_count: 6, last_mail: '15:21',
+  },
+  {
+    id: 'SM-3105', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>',
+    name: 'File System Full', start_time_raw: '03.12.2026 14:13:04 TURKEY', end_time_raw: '03.12.2026 14:13:04 TURKEY',
+    managed_object: 'mdbwhana01', managed_object_type: 'Host (Server)', rating: 'Red', category: 'Exceptions',
+    metrics: FS('mdbwhana01', 'MBW', '/hana/log/MBW'), mail_count: 9, last_mail: '17:13',
+    parent_id: 'SM-3104', correlation_reason: 'Dolan dizin /hana/log: log yedekleri alınamadığı için log dosyaları birikiyor',
+  },
+
+  // Karadeniz: ABAP örneği HTTP'den yanıt vermiyor (RFC çalışıyor) + PO Java örneği
+  {
+    id: 'SM-3106', tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', sender: 'SOLMAN <solman@karadeniz-lojistik.example>',
+    name: 'ABAP Instance not available', start_time_raw: '03.12.2026 16:46:35 UTC+3', end_time_raw: '03.12.2026 16:46:35 UTC+3',
+    managed_object: 'KLP~ABAP~klsapapp02_KLP_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Availability',
+    text_value: 'RFC Ping successful\nRunning\n[RC=600] URL https://klsapapp02:44300/sap/public/ping called unsuccessfully [Reason: Error to perform http request cause by java.net.SocketTimeoutException: Read timed out (local port 60087 to address 10.60.12.8 (klsapapp02.karadeniz.local), remote port 44300 to address 10.60.12.8 (klsapapp02.karadeniz.local)).; nested exception is: java.net.SocketTimeoutException: Read timed out',
+    mail_count: 8, last_mail: '17:16',
+  },
+  {
+    id: 'SM-3107', tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', sender: 'SOLMAN <solman@karadeniz-lojistik.example>',
+    name: 'Java instance not available', start_time_raw: '03.12.2026 15:05:33 UTC+3', end_time_raw: '03.12.2026 15:05:33 UTC+3',
+    managed_object: 'KLJ~JAVA~klpo01_KLJ_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Availability',
+    text_value: 'Java Instance Http Availability [RC=600] URL http://klpo01:50000/startPage called unsuccessfully [Reason: Error to perform http request cause by java.net.SocketTimeoutException: Read timed out',
+    mail_count: 4, last_mail: '16:20', acknowledged_by: 'Mert Arslan',
+  },
+
+  // Ege: veri yedeği başarısız + ASE kaynak uyarısı
+  {
+    id: 'SM-3108', tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>',
+    name: 'Status of Most Recent Data Backup', start_time_raw: '02.12.2026 23:05:21 TURKEY', end_time_raw: '02.12.2026 23:05:21 TURKEY',
+    managed_object: 'EGP00001', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
+    text_value: 'Status of Most Recent Data Backup…… EGP00001….. Error: The last data backup failed. Without a recent data backup, your database cannot be recovered to its most recent state.',
+    mail_count: 1, last_mail: '23:05',
+  },
+  {
+    id: 'SM-3109', tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>',
+    name: 'ASE Error Messages', start_time_raw: '03.12.2026 00:08:30 UTC+3', end_time_raw: '03.12.2026 00:08:30 UTC+3',
+    managed_object: 'EGB00001', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
+    text_value: 'Severity 17: Insufficient Ressources     EGB00001', mail_count: 3, last_mail: '02:08',
+  },
+
+  // Anadolu: short dump artışı → Agent'ın zaten topladığı olay
+  {
+    id: 'SM-3110', tenant_id: 'TNT-1001', tenant_name: 'Anadolu Enerji', sender: 'SOLMAN <solman@anadolu-enerji.example>',
+    name: 'High Number of ABAP Short Dumps', start_time_raw: '03.12.2026 10:05:16 UTC+3', end_time_raw: '03.12.2026 10:05:16 UTC+3',
+    managed_object: 'PRD~ABAP~sapprd-app01_PRD_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Exceptions',
+    text_value: 'Number of Short Dumps on instance  PRD~ABAP~sapprd-app01_PRD_00 10',
+    mail_count: 5, last_mail: '17:05', incident_id: 'INC-2026-8491',
+  },
+];
+
+/* ---------- Görünüm yardımcıları (sayfalar arasında ortak) ---------- */
+
+export const sevTagTone = (s: Severity) => ({ P1: 'red', P2: 'amber', P3: 'blue', P4: 'gray' } as Record<string, string>)[s];
+export const sevEdgeTone = (s: Severity) => ({ P1: 'crit', P2: 'warn', P3: 'info', P4: '' } as Record<string, string>)[s];
+export const ratingDotTone = (r: SolmanRating) => ({ Red: 'red', Yellow: 'amber', Green: 'green' } as Record<string, string>)[r];
+export const CATEGORY_LABEL: Record<SolmanCategory, string> = { Availability: 'Erişilebilirlik', Exceptions: 'İstisna', Performance: 'Performans' };
+
+export interface SolmanGroup { root: SolmanAlert; children: SolmanAlert[]; }
+
+/** Kök alarmlar (başka alarmın sonucu olmayanlar) ve bağlı alarmları; önce açık, sonra önem sırası */
+export function groupSolman(all: SolmanAlert[]): SolmanGroup[] {
+  const rank: Record<string, number> = { P1: 0, P2: 1, P3: 2, P4: 3 };
+  return all.filter(a => !a.parent_id)
+    .map(root => ({ root, children: all.filter(c => c.parent_id === root.id) }))
+    .sort((x, y) => (x.root.acknowledged_by ? 1 : 0) - (y.root.acknowledged_by ? 1 : 0) || rank[solmanSeverity(x.root)] - rank[solmanSeverity(y.root)]);
+}
+
+/** Açık (üstlenilmemiş) ve P1/P2 kök alarmlar: menü rozeti ve izleme özeti için */
+export const openCriticalRoots = (all: SolmanAlert[]) =>
+  groupSolman(all).filter(g => !g.root.acknowledged_by && ['P1', 'P2'].includes(solmanSeverity(g.root)));

@@ -1,0 +1,94 @@
+/* =========================================================================
+   Tailwind v4 + spartan-ng teması
+   - Preflight (CSS sıfırlama) bilerek dahil edilmedi: styles.scss'teki mevcut
+     tasarım sistemi bozulmasın. styles.scss katmansız olduğu için her zaman
+     buradaki katmanlı kuralların önüne geçer.
+   - spartan (helm) bileşenlerinin renkleri BTC Sentinel tokenlarına bağlı:
+     tek marka rengi lacivert, renk yalnızca durum bildirir.
+   ========================================================================= */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import 'tw-animate-css';
+@import '@spartan-ng/brain/hlm-tailwind-preset.css';
+
+/* Angular şablonlarını sınıf taraması için kaynak göster */
+@source './app';
+/* styles.scss'te farklı anlamla kullanılan sınıf adı: Tailwind bunu üretmesin
+   (.tag.outline etiketlerine Tailwind fazladan outline çizgisi ekliyordu).
+   Sayfalarda Tailwind ile outline gerekirse outline-solid / outline-1 kullanın. */
+@source not inline('outline');
+
+:root {
+  color-scheme: light;
+
+  --font-sans: 'IBM Plex Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', Consolas, monospace;
+  --radius: 14px;
+
+  --background: #f4f5f7;
+  --foreground: #101828;
+  --card: #ffffff;
+  --card-foreground: #101828;
+  --popover: #ffffff;
+  --popover-foreground: #101828;
+
+  --primary: #0b1f4b;
+  --primary-foreground: #ffffff;
+  --secondary: #edf0f6;
+  --secondary-foreground: #0b1f4b;
+  --muted: #f0f2f5;
+  --muted-foreground: #475467;
+  --accent: #edf0f6;
+  --accent-foreground: #0b1f4b;
+  --destructive: #dc2626;
+
+  --border: #e4e7ec;
+  --input: #d0d5dd;
+  --ring: #1a3366;
+
+  /* Grafikler: lacivert tonları + durum renkleri */
+  --chart-1: #0b1f4b;
+  --chart-2: #4a6296;
+  --chart-3: #9aabcf;
+  --chart-4: #d97706;
+  --chart-5: #dc2626;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #101828;
+  --sidebar-primary: #0b1f4b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #edf0f6;
+  --sidebar-accent-foreground: #0b1f4b;
+  --sidebar-border: #e4e7ec;
+  --sidebar-ring: #1a3366;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  /* Preflight yok; spartan bileşenlerinin dayandığı sıfırlamaları yalnızca
+     onlara (data-slot taşıyan elemanlara) uygula. Mevcut ekranlar etkilenmez. */
+  [data-slot],
+  [data-slot]::before,
+  [data-slot]::after {
+    border-width: 0;
+    border-style: solid;
+  }
+  button[data-slot],
+  a[data-slot] {
+    background-color: transparent;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  button[data-slot]:disabled { cursor: default; }
+  table[data-slot] {
+    border-collapse: collapse;
+    text-indent: 0;
+  }
+  [data-slot] :is(h1, h2, h3, h4, h5, h6, p) {
+    margin: 0;
+  }
+}
