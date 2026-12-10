@@ -4,7 +4,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SentinelDataService } from '../../data/sentinel-data.service';
 import { SolmanAlert, groupSolman, solmanInsight, solmanSeverity, solmanTitle } from '../../data/solman';
 import { IconComponent } from '../../shared/icon.component';
-import { BandComponent } from '../../shared/band.component';
 
 type StF = 'open' | 'ack' | 'all';
 
@@ -15,18 +14,16 @@ type StF = 'open' | 'ack' | 'all';
 @Component({
   selector: 'app-alarms',
   standalone: true,
-  imports: [BandComponent, FormsModule, RouterLink, IconComponent],
+  imports: [FormsModule, RouterLink, IconComponent],
   template: `
     <div class="page">
-      <ui-band [tone]="bandTone()" live="Canlı · SAP Solution Manager" [title]="leadText()" text="Son 24 saatte gelen {{ mails() }} e-posta {{ allGroups().length }} soruna indirildi.">
-        <div band-side class="ftiles" role="group" aria-label="Filtre">
+        <div class="fcards" role="group" aria-label="Filtre">
           @for (f of filters; track f.key) {
-            <button class="ft" [attr.data-tone]="ftTone[f.key]" [class.on]="st() === f.key" (click)="st.set(f.key)" [attr.aria-pressed]="st() === f.key">
-              <span class="fn">{{ cnt(f.key) }}</span><span class="fl"><i></i>{{ f.label }}</span>
+            <button class="fc" [attr.data-tone]="ftTone[f.key]" [class.on]="st() === f.key" (click)="st.set(f.key)" [attr.aria-pressed]="st() === f.key">
+              <span class="fc-l"><i></i>{{ f.label }}</span><span class="fc-n">{{ cnt(f.key) }}</span><span class="fc-go"></span>
             </button>
           }
         </div>
-      </ui-band>
       <section class="card">
         <div class="toolbar">
           <label class="search"><ui-icon name="search" [size]="16" /><input class="input" placeholder="Alarm ara…" aria-label="Alarm ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>

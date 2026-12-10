@@ -7,6 +7,7 @@ import { ChartComponent } from '../../shared/chart.component';
 import { axis, chartOpts, fmtMin } from '../../shared/format';
 import { IconComponent } from '../../shared/icon.component';
 import { CountComponent } from '../../shared/count.component';
+import { BandComponent } from '../../shared/band.component';
 
 /**
  * Genel Bakış (premium örnek): koyu geçişli durum bandı + cam KPI'lar,
@@ -15,45 +16,36 @@ import { CountComponent } from '../../shared/count.component';
 @Component({
   selector: 'app-overview',
   standalone: true,
-  imports: [RouterLink, IconComponent, ChartComponent, CountComponent],
+  imports: [RouterLink, IconComponent, ChartComponent, CountComponent, BandComponent],
   template: `
     @let t = data.currentTenant();
     @let k = t.kpi_summary;
     @let a = t.agent_health;
     <div class="page">
-      <!-- Durum bandı -->
-      <section class="band" [attr.data-tone]="tone()">
-        <div class="glow g1"></div><div class="glow g2"></div><div class="grid-bg"></div>
-        <div class="band-in">
-          <div class="b-left">
-            <span class="live"><span class="pulse"></span> Canlı · 7/24 izleniyor</span>
-            <h1>{{ statusTitle() }}</h1>
-            <p>{{ statusText() }}</p>
-            <div class="checks">
-              <span class="glass-pill"><span class="d" [class.bad]="a.sap_rfc_ping !== 'OK'"></span>SAP sistemi <b>{{ a.sap_rfc_ping === 'OK' ? 'Çalışıyor' : 'Yanıt yok' }}</b></span>
-              <span class="glass-pill"><span class="d" [class.warn]="a.status === 'WARNING'" [class.bad]="a.status !== 'ONLINE' && a.status !== 'WARNING'"></span>İzleme <b>{{ a.status === 'ONLINE' ? 'Aktif' : a.status === 'WARNING' ? 'Gecikmeli' : 'Kopuk' }}</b></span>
-              <span class="glass-pill"><ui-icon name="shield" [size]="14" /> {{ t.sla_tier }}</span>
-            </div>
+      <ui-band [tone]="tone()" live="Canlı · 7/24 izleniyor" [title]="statusTitle()" [text]="statusText()">
+        <div band-pills class="glass-pills">
+          <span class="glass-pill"><span class="d" [class.bad]="a.sap_rfc_ping !== 'OK'"></span>SAP sistemi <b>{{ a.sap_rfc_ping === 'OK' ? 'Çalışıyor' : 'Yanıt yok' }}</b></span>
+          <span class="glass-pill"><span class="d" [class.warn]="a.status === 'WARNING'" [class.bad]="a.status !== 'ONLINE' && a.status !== 'WARNING'"></span>İzleme <b>{{ a.status === 'ONLINE' ? 'Aktif' : a.status === 'WARNING' ? 'Gecikmeli' : 'Kopuk' }}</b></span>
+          <span class="glass-pill"><ui-icon name="shield" [size]="14" /> {{ t.sla_tier }}</span>
+        </div>
+        <div band-side class="kstrip">
+          <a class="ks" routerLink="/portal/olaylar">
+            <span class="ks-l">Açık sorun</span>
+            <span class="ks-v"><ui-count [value]="open().length" /></span>
+            <span class="ks-f"><i [attr.data-s]="mine() ? 'warn' : 'ok'"></i>@if (mine()) { {{ mine() }}'i sizden yanıt bekliyor } @else { Hepsi BTC'de }</span>
+          </a>
+          <div class="ks">
+            <span class="ks-l">Zamanında çözüm</span>
+            <span class="ks-v"><ui-count [value]="k.sla_compliance_pct" [decimals]="1" prefix="%" /></span>
+            <span class="ks-f"><i [attr.data-s]="k.sla_compliance_pct >= 97 ? 'ok' : 'warn'"></i>Hedef %97 {{ k.sla_compliance_pct >= 97 ? '· aşıldı' : '· altında' }}</span>
           </div>
-          <div class="b-kpis">
-            <a class="gk" routerLink="/portal/olaylar">
-              <span class="gk-l">Açık sorun</span>
-              <span class="gk-v"><ui-count [value]="open().length" /></span>
-              <span class="gk-f">@if (mine()) { {{ mine() }} tanesi sizi bekliyor } @else { Hepsi BTC'de }</span>
-            </a>
-            <div class="gk">
-              <span class="gk-l">Zamanında çözüm</span>
-              <span class="gk-v"><ui-count [value]="k.sla_compliance_pct" [decimals]="1" prefix="%" /></span>
-              <span class="gk-f"><span class="ring" [style.--p]="k.sla_compliance_pct"></span> Hedef %97</span>
-            </div>
-            <div class="gk">
-              <span class="gk-l">Ortalama çözüm</span>
-              <span class="gk-v"><ui-count [value]="k.avg_resolution_min" /><small>dk</small></span>
-              <span class="gk-f">Son 30 gün</span>
-            </div>
+          <div class="ks">
+            <span class="ks-l">Ortalama çözüm</span>
+            <span class="ks-v"><ui-count [value]="k.avg_resolution_min" /><small>dk</small></span>
+            <span class="ks-f">Son 30 günde</span>
           </div>
         </div>
-      </section>
+      </ui-band>
 
       <div class="duo">
         <!-- Açık sorunlar -->
@@ -123,41 +115,8 @@ import { CountComponent } from '../../shared/count.component';
     :host { --shadow-p: 0 1px 1px rgba(15,23,41,.03), 0 4px 10px -4px rgba(15,23,41,.08), 0 18px 36px -24px rgba(15,23,41,.22); }
     .page { display: flex; flex-direction: column; gap: 18px; }
 
-    /* ---- Durum bandı ---- */
-    .band { position: relative; overflow: hidden; border-radius: 28px; color: #fff; isolation: isolate;
-      background: linear-gradient(125deg, #0b1f4b 0%, #1c2f7a 48%, #4b3bb3 100%); box-shadow: 0 24px 48px -28px rgba(11,31,75,.7); }
-    .band[data-tone=red] { background: linear-gradient(125deg, #0b1f4b 0%, #4a1d4f 55%, #9b2335 100%); }
-    .glow { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .55; z-index: -1; }
-    .g1 { width: 380px; height: 380px; right: -60px; top: -140px; background: #6d8bff; }
-    .g2 { width: 300px; height: 300px; left: 30%; bottom: -200px; background: #8b5cf6; }
-    .grid-bg { position: absolute; inset: 0; z-index: -1; opacity: .07;
-      background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px); background-size: 34px 34px;
-      mask-image: linear-gradient(90deg, transparent, #000 40%, #000 70%, transparent); }
-    .band-in { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; padding: 30px 32px; align-items: center; }
-    .live { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,.8); letter-spacing: .01em; }
-    .pulse { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: breathe 2.4s ease-in-out infinite; }
-    .band[data-tone=amber] .pulse { background: #fbbf24; box-shadow: 0 0 0 0 rgba(251,191,36,.6); }
-    .band[data-tone=red] .pulse { background: #f87171; box-shadow: 0 0 0 0 rgba(248,113,113,.6); }
-    @keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,.0); transform: scale(1); } 50% { box-shadow: 0 0 0 7px rgba(255,255,255,.08); transform: scale(1.15); } }
-    .band h1 { font-family: var(--display); font-size: 30px; font-weight: 700; line-height: 1.2; letter-spacing: -.012em; word-spacing: .06em; margin: 12px 0 8px; }
-    .band p { color: rgba(255,255,255,.78); font-size: 15px; line-height: 1.55; max-width: 560px; }
-    .checks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-    .glass-pill { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px; border-radius: var(--pill); font-size: 13px; color: rgba(255,255,255,.85);
-      background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(8px); }
-    .glass-pill b { color: #fff; font-weight: 600; }
-    .glass-pill .d { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; }
-    .glass-pill .d.warn { background: #fbbf24; } .glass-pill .d.bad { background: #f87171; }
-
+    ui-band { margin-bottom: 0; }
     .b-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-    .gk { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 14px; border-radius: 20px; color: #fff; text-decoration: none;
-      background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.06)); border: 1px solid rgba(255,255,255,.18);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.22); backdrop-filter: blur(10px); transition: transform .2s, background .2s; }
-    a.gk:hover { transform: translateY(-2px); background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.08)); }
-    .gk-l { font-size: 12.5px; color: rgba(255,255,255,.72); font-weight: 500; }
-    .gk-v { font-family: var(--display); font-size: 34px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-    .gk-v small { font-size: 14px; font-weight: 600; margin-left: 3px; color: rgba(255,255,255,.7); }
-    .gk-f { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255,255,255,.72); }
-    .ring { width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(#4ade80 calc(var(--p) * 1%), rgba(255,255,255,.2) 0); -webkit-mask: radial-gradient(circle, transparent 4px, #000 4.5px); mask: radial-gradient(circle, transparent 4px, #000 4.5px); }
 
     /* ---- Premium kart ---- */
     .pcard { position: relative; background: #fff; border-radius: 24px; box-shadow: var(--shadow-p); border: 1px solid rgba(15,23,41,.05); overflow: hidden; }
@@ -166,7 +125,7 @@ import { CountComponent } from '../../shared/count.component';
     .ph h3 { font-family: var(--display); font-size: 17px; font-weight: 700; letter-spacing: -.015em; }
     .ph h3::before { display: none; }
     .phs { display: block; font-size: 12.5px; color: var(--text-3); margin-top: 2px; }
-    .more { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--c-blue); }
+    .more { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--acc-text); }
     .more:hover { gap: 7px; }
     .duo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 
@@ -177,7 +136,7 @@ import { CountComponent } from '../../shared/count.component';
     .rows { list-style: none; margin: 0; padding: 0 12px 12px; }
     .row-a { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 16px; color: inherit; transition: background .15s; }
     .row-a:hover { background: #f5f8ff; }
-    .row-a:hover .rt { color: var(--c-blue-text); }
+    .row-a:hover .rt { color: var(--acc-text); }
     .sev { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; flex-shrink: 0; }
     .sev[data-s=P1] { background: var(--red-soft); color: var(--red); }
     .sev[data-s=P2] { background: var(--amber-soft); color: var(--amber); }
@@ -206,12 +165,12 @@ import { CountComponent } from '../../shared/count.component';
     .feed li[data-k=customer] .fdot { background: var(--c-peach-soft); color: var(--c-peach); }
     .feed li[data-k=ai] .fdot { background: var(--c-teal-soft); color: var(--c-teal); }
     .fb { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: inherit; padding-top: 4px; }
-    .fb:hover .ft2 { color: var(--c-blue-text); }
+    .fb:hover .ft2 { color: var(--acc-text); }
     .ft2 { font-size: 13.5px; font-weight: 600; line-height: 1.45; }
     .fm { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .tot { display: flex; align-items: baseline; gap: 6px; }
-    .tot b { font-family: var(--display); font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: var(--c-blue-text); }
+    .tot b { font-family: var(--display); font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: var(--text); }
     .tot span { font-size: 12.5px; color: var(--text-3); }
     .chart-b { padding: 4px 20px 18px; }
 
@@ -267,11 +226,11 @@ export class OverviewPage {
           const area = chart.chartArea;
           if (!area) return '#2f5bd3';
           const g = chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
-          if (dataIndex === last) { g.addColorStop(0, '#4b3bb3'); g.addColorStop(1, '#8b7bff'); }
-          else { g.addColorStop(0, '#c7d4ff'); g.addColorStop(1, '#e6ecff'); }
+          if (dataIndex === last) { g.addColorStop(0, '#1f3fa8'); g.addColorStop(1, '#4a6fe3'); }
+          else { g.addColorStop(0, '#dfe5f3'); g.addColorStop(1, '#eef1f8'); }
           return g;
         },
-        hoverBackgroundColor: '#2f5bd3',
+        hoverBackgroundColor: '#1f3fa8',
         borderRadius: 10, borderSkipped: false, maxBarThickness: 44,
       }],
     };

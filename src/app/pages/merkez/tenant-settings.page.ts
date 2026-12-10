@@ -143,8 +143,6 @@ import { IconComponent } from '../../shared/icon.component';
     .page { display: flex; flex-direction: column; gap: 16px; }
     .page > ui-band { margin-bottom: 0; }
     ui-band .back { display: flex; width: fit-content; }
-    .glass-pill.hot { background: rgba(251,146,60,.28); border-color: rgba(253,186,116,.55); color: #fff; }
-    .glass-pill.mono { font-size: 12px; }
 
     .dfacts { padding: 20px 24px; }
     .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }

@@ -4,6 +4,7 @@ import { IconComponent } from '../shared/icon.component';
 import { BandComponent } from '../shared/band.component';
 import { CountComponent } from '../shared/count.component';
 import { ChartComponent } from '../shared/chart.component';
+import { RingsComponent } from '../shared/rings.component';
 import { SentinelDataService } from '../data/sentinel-data.service';
 import { plainTitle, tenantHealth } from '../data/plain';
 import { openCriticalRoots, solmanSeverity, solmanTitle } from '../data/solman';
@@ -14,25 +15,25 @@ interface Attn { kind: 'olay' | 'alarm' | 'baglanti'; sev: string; title: string
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [BandComponent, RouterLink, IconComponent, CountComponent, ChartComponent],
+  imports: [BandComponent, RouterLink, IconComponent, CountComponent, ChartComponent, RingsComponent],
   template: `
     <div class="page">
       <ui-band [tone]="tone()" [live]="greeting()" [title]="headline()" [text]="subline()">
-        <div band-side class="b-kpis">
-          <a class="gk" routerLink="/merkez/triage">
-            <span class="gk-l">Atama bekleyen olay</span>
-            <span class="gk-v"><ui-count [value]="waiting().length" /></span>
-            <span class="gk-f">Triage kuyruğu <ui-icon name="arrowRight" [size]="12" /></span>
+        <div band-side class="kstrip">
+          <a class="ks" routerLink="/merkez/triage">
+            <span class="ks-l">Atama bekleyen</span>
+            <span class="ks-v"><ui-count [value]="waiting().length" /><small>olay</small></span>
+            <span class="ks-f"><i [attr.data-s]="waiting().length ? 'warn' : 'ok'"></i>{{ waiting().length ? 'Danışman atanmadı' : 'Hepsi atandı' }}</span>
           </a>
-          <a class="gk" routerLink="/merkez/alarmlar">
-            <span class="gk-l">Acil sistem alarmı</span>
-            <span class="gk-v"><ui-count [value]="roots().length" /></span>
-            <span class="gk-f">Üstlenilmedi <ui-icon name="arrowRight" [size]="12" /></span>
+          <a class="ks" routerLink="/merkez/alarmlar">
+            <span class="ks-l">Acil sistem alarmı</span>
+            <span class="ks-v"><ui-count [value]="roots().length" /></span>
+            <span class="ks-f"><i [attr.data-s]="roots().length ? 'bad' : 'ok'"></i>{{ roots().length ? 'Kimse üstlenmedi' : 'Açık alarm yok' }}</span>
           </a>
-          <div class="gk">
-            <span class="gk-l">Zamanında çözüm</span>
-            <span class="gk-v"><ui-count [value]="sla()" [decimals]="1" prefix="%" /></span>
-            <span class="gk-f"><span class="ring" [style.--p]="sla()"></span> Tüm müşteriler</span>
+          <div class="ks">
+            <span class="ks-l">Zamanında çözüm</span>
+            <span class="ks-v"><ui-count [value]="sla()" [decimals]="1" prefix="%" /></span>
+            <span class="ks-f"><i [attr.data-s]="sla() >= 97 ? 'ok' : 'warn'"></i>Hedef %97 {{ sla() >= 97 ? '· aşıldı' : '· altında' }}</span>
           </div>
         </div>
       </ui-band>
@@ -59,6 +60,14 @@ interface Attn { kind: 'olay' | 'alarm' | 'baglanti'; sev: string; title: string
           }
         </section>
 
+        <!-- Genel sağlık: iç içe halkalar -->
+        <section class="card">
+          <div class="card-h"><h3>Genel sağlık</h3><span class="muted">Tüm müşteriler</span></div>
+          <div class="rings-b"><ui-rings [rings]="rings()" centerLabel="zamanında çözüm" /></div>
+        </section>
+      </div>
+
+      <div class="trio">
         <!-- Müşteri sağlığı -->
         <section class="card">
           <div class="card-h"><h3>Müşteriler</h3><a class="more" routerLink="/merkez/izleme">Canlı izleme <ui-icon name="arrowRight" [size]="13" /></a></div>
@@ -74,9 +83,7 @@ interface Attn { kind: 'olay' | 'alarm' | 'baglanti'; sev: string; title: string
             }
           </ul>
         </section>
-      </div>
 
-      <div class="duo">
         <!-- Ekip yükü -->
         <section class="card">
           <div class="card-h"><h3>Ekip yükü</h3><span class="muted">En yoğun 5 / {{ data.consultants().length }} danışman</span></div>
@@ -104,22 +111,18 @@ interface Attn { kind: 'olay' | 'alarm' | 'baglanti'; sev: string; title: string
   `,
   styles: [`
     .b-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-self: center; }
-    .gk { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 14px; border-radius: 20px; color: #fff; text-decoration: none;
-      background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.06)); border: 1px solid rgba(255,255,255,.18);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.22); backdrop-filter: blur(10px); transition: transform .2s, background .2s; }
-    a.gk:hover { transform: translateY(-2px); background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.08)); }
-    .gk-l { font-size: 12.5px; color: rgba(255,255,255,.72); font-weight: 500; }
-    .gk-v { font-family: var(--display); font-size: 34px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-    .gk-f { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255,255,255,.72); }
-    .ring { width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(#4ade80 calc(var(--p) * 1%), rgba(255,255,255,.2) 0);
-      -webkit-mask: radial-gradient(circle, transparent 4px, #000 4.5px); mask: radial-gradient(circle, transparent 4px, #000 4.5px); }
 
-    .duo { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; }
-    @media (max-width: 980px) { .duo { grid-template-columns: 1fr; } .b-kpis { grid-template-columns: 1fr 1fr 1fr; } }
+    .duo { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; }
+    .trio { margin-top: 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    @media (max-width: 1280px) { .trio { grid-template-columns: 1fr 1fr; } .trio > :last-child { grid-column: 1 / -1; } }
+    .duo > .card { display: flex; flex-direction: column; }
+    .rings-b { flex: 1; display: flex; align-items: center; justify-content: center; padding: 4px 24px 24px; }
+    .rings-b ui-rings { gap: 40px; }
+    @media (max-width: 980px) { .duo, .trio { grid-template-columns: 1fr; } .b-kpis { grid-template-columns: 1fr 1fr 1fr; } }
     .card-h { display: flex; align-items: center; gap: 10px; }
     .card-h h3 { flex: 1; }
     .cnt { min-width: 26px; height: 26px; padding: 0 8px; border-radius: var(--pill); display: inline-grid; place-items: center; font-size: 12.5px; font-weight: 700; background: var(--c-peach-soft); color: var(--c-peach-text); }
-    .more { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--c-blue-text); text-decoration: none; }
+    .more { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--acc-text); text-decoration: none; }
     .more:hover { text-decoration: underline; }
     .muted { font-size: 12.5px; color: var(--text-3, #6b7280); }
 
@@ -147,13 +150,13 @@ interface Attn { kind: 'olay' | 'alarm' | 'baglanti'; sev: string; title: string
     .oc small { font-family: inherit; font-size: 12px; font-weight: 500; color: var(--text-3, #6b7280); }
     .oc.zero { color: #a3adc2; }
 
-    .av { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; background: var(--c-blue-soft); color: var(--c-blue-text); }
+    .av { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; background: var(--navy-soft); color: var(--text); }
     .av[data-l=amber] { background: var(--amber-soft); color: var(--amber-text); }
     .av[data-l=red] { background: var(--red-soft); color: var(--red-text); }
     .load { display: flex; align-items: center; gap: 10px; width: 42%; }
     .load small { font-size: 12px; color: var(--text-3, #6b7280); font-variant-numeric: tabular-nums; min-width: 30px; text-align: right; }
     .bar { flex: 1; height: 8px; border-radius: var(--pill); background: #edf1f8; overflow: hidden; }
-    .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #7fa0ff, #2f5bd3); transition: width .6s; }
+    .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8fa8f0, var(--acc)); transition: width .6s; }
     .bar i[data-l=amber] { background: linear-gradient(90deg, #fcd34d, #f59e0b); }
     .bar i[data-l=red] { background: linear-gradient(90deg, #fca5a5, #ef4444); }
 
@@ -194,6 +197,18 @@ export class HomePage {
   });
 
   totalAttn = computed(() => this.tenants().filter(t => t.level === 'crit').length + this.roots().length + this.waiting().length);
+
+  rings = computed(() => {
+    const ts = this.tenants();
+    const cs = this.data.consultants();
+    const used = cs.reduce((n, c) => n + c.active_tickets, 0), cap = cs.reduce((n, c) => n + c.capacity, 0);
+    const ok = ts.filter(t => t.level === 'ok').length;
+    return [
+      { label: 'Zamanında çözüm', value: this.sla(), color: '#1f3fa8', note: 'Hedef %97' },
+      { label: 'Bağlantısı sağlıklı müşteri', value: ts.length ? ok / ts.length * 100 : 0, color: '#7fa2ff', note: `${ok} / ${ts.length} müşteri` },
+      { label: 'Ekip doluluğu', value: cap ? used / cap * 100 : 0, color: '#c3d2ff', note: `${used} / ${cap} iş` },
+    ];
+  });
 
   team = computed(() => this.data.consultants()
     .map(c => {
@@ -252,11 +267,11 @@ export class HomePage {
           const area = chart.chartArea;
           if (!area) return '#2f5bd3';
           const g = chart.ctx.createLinearGradient(0, area.bottom, 0, area.top);
-          if (dataIndex === last) { g.addColorStop(0, '#4b3bb3'); g.addColorStop(1, '#8b7bff'); }
-          else { g.addColorStop(0, '#c7d4ff'); g.addColorStop(1, '#e6ecff'); }
+          if (dataIndex === last) { g.addColorStop(0, '#1f3fa8'); g.addColorStop(1, '#4a6fe3'); }
+          else { g.addColorStop(0, '#dfe5f3'); g.addColorStop(1, '#eef1f8'); }
           return g;
         },
-        hoverBackgroundColor: '#2f5bd3',
+        hoverBackgroundColor: '#1f3fa8',
         borderRadius: 10, borderSkipped: false, maxBarThickness: 44,
       }],
     };

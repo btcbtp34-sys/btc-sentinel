@@ -18,44 +18,78 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
       <router-outlet />
     } @else {
     <div class="shell">
-      @if (menuOpen()) { <div class="scrim mobile-only" (click)="menuOpen.set(false)"></div> }
-      <aside class="side" [class.open]="menuOpen()">
+      <header class="top">
         <a class="brand" routerLink="/" (click)="menuOpen.set(false)">
-          <span class="logo"><ui-icon name="shield" [size]="20" /></span>
+          <span class="logo"><ui-icon name="shield" [size]="18" /></span>
           <span class="brand-t"><b>BTC Sentinel</b><small>SAP Proaktif Destek</small></span>
         </a>
 
-        <nav>
+        <button class="btn icon ghost mobile-only" (click)="menuOpen.set(!menuOpen())" title="Menü"><ui-icon [name]="menuOpen() ? 'x' : 'menu'" /></button>
+
+        <nav class="tnav" [class.open]="menuOpen()">
           @if (canSee('home')) {
             <a class="nav" routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }" (click)="menuOpen.set(false)">
-              <span class="ni" data-tone="navy"><ui-icon name="home" [size]="18" /></span><span>Başlangıç</span>
+              <ui-icon name="home" [size]="15" /><span>Başlangıç</span>
             </a>
           }
-
           @for (g of visibleGroups(); track g.title) {
-            <div class="group" [title]="g.hint">{{ g.title }}</div>
+            <span class="sep" [title]="g.title + ': ' + g.hint"></span>
+            <span class="group mobile-only">{{ g.title }}</span>
             @for (it of g.items; track it.path) {
-              <a class="nav" [routerLink]="it.path" routerLinkActive="on" (click)="menuOpen.set(false)">
-                <span class="ni" [attr.data-tone]="it.tone"><ui-icon [name]="it.icon" [size]="18" /></span>
-                <span class="grow">{{ it.label }}</span>
+              <a class="nav" [routerLink]="it.path" routerLinkActive="on" (click)="menuOpen.set(false)" [title]="g.title">
+                <ui-icon [name]="it.icon" [size]="15" /><span>{{ it.label }}</span>
                 @if (it.badge && it.badge() > 0) { <span class="nb">{{ it.badge() }}</span> }
               </a>
             }
           }
         </nav>
 
-        <div class="foot">Prototip: ekranlar örnek verilerle çalışır.</div>
-      </aside>
+        <span class="grow"></span>
+
+        <span class="chip live" [title]="liveText()"><span class="sd" [class]="'sd ' + liveTone()"></span><span class="live-t">{{ liveText() }}</span></span>
+
+        <div class="bell-wrap">
+          <button class="btn icon ghost" (click)="bellOpen.set(!bellOpen()); meOpen.set(false)" title="Bildirimler"><ui-icon name="bell" [size]="18" /></button>
+          @if (openAlerts().length) { <span class="bub">{{ openAlerts().length }}</span> }
+          @if (bellOpen()) {
+            <div class="pop card">
+              <div class="pop-h"><b>Bildirimler</b><span class="small muted">{{ openAlerts().length }} yeni</span></div>
+              @for (a of openAlerts(); track a.id) {
+                <a class="pop-i" [routerLink]="data.tenantLocked() ? '/portal/genel-bakis' : '/merkez/izleme'" (click)="bellOpen.set(false)">
+                  <span class="sd" [class]="'sd ' + (a.level === 'critical' ? 'red' : 'amber')"></span>
+                  <span class="col"><b>{{ a.tenant_name }}</b><span class="small muted">{{ a.message }}</span></span>
+                </a>
+              } @empty { <div class="empty small">Yeni bildirim yok</div> }
+            </div>
+          }
+        </div>
+
+        <div class="me-wrap">
+          <button class="me" (click)="meOpen.set(!meOpen()); bellOpen.set(false)" [title]="persona().name">
+            <span class="av sm">{{ persona().initials }}</span>
+            <ui-icon name="chevronDown" [size]="15" class="faint" />
+          </button>
+          @if (meOpen()) {
+            <div class="pop card me-pop">
+              <div class="me-h">
+                <span class="av">{{ persona().initials }}</span>
+                <span class="col"><b>{{ persona().name }}</b><span class="xs muted">{{ data.session()?.email }}</span></span>
+              </div>
+              <div class="me-r"><span class="xs faint">Rol</span><b class="small">{{ roleLabel() }}</b></div>
+              @if (data.session()?.tenantId) { <div class="me-r"><span class="xs faint">Şirket</span><b class="small">{{ data.currentTenant().company_name }}</b></div> }
+              <button class="btn block mt-1" (click)="logout()"><ui-icon name="logout" [size]="15" /> Çıkış yap / rol değiştir</button>
+            </div>
+          }
+        </div>
+      </header>
+      @if (menuOpen()) { <div class="scrim mobile-only" (click)="menuOpen.set(false)"></div> }
 
       <div class="main">
-        <header class="top">
-          <button class="btn icon ghost mobile-only" (click)="menuOpen.set(true)"><ui-icon name="menu" /></button>
-
+        <div class="sub">
           <div class="crumb">
             <span class="c-area">{{ areaLabel() }}</span>
             @if (pageLabel()) { <ui-icon name="chevronRight" [size]="14" class="faint" /><b>{{ pageLabel() }}</b> }
           </div>
-
           @if (area() === 'portal' && !data.tenantLocked()) {
             <label class="chip tenant-pick" title="Müşteri gözüyle bak: hangi müşterinin portalını görmek istiyorsunuz?">
               <span class="xs faint">Müşteri</span>
@@ -66,47 +100,7 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
           } @else if (data.tenantLocked()) {
             <span class="chip company"><ui-icon name="building" [size]="15" /> {{ data.currentTenant().company_name }}</span>
           }
-
-          <span class="grow"></span>
-
-          <span class="chip live"><span class="sd" [class]="'sd ' + liveTone()"></span>{{ liveText() }}</span>
-
-          <div class="bell-wrap">
-            <button class="btn icon ghost" (click)="bellOpen.set(!bellOpen())" title="Bildirimler"><ui-icon name="bell" [size]="18" /></button>
-            @if (openAlerts().length) { <span class="bub">{{ openAlerts().length }}</span> }
-            @if (bellOpen()) {
-              <div class="pop card">
-                <div class="pop-h"><b>Bildirimler</b><span class="small muted">{{ openAlerts().length }} yeni</span></div>
-                @for (a of openAlerts(); track a.id) {
-                  <a class="pop-i" [routerLink]="data.tenantLocked() ? '/portal/genel-bakis' : '/merkez/izleme'" (click)="bellOpen.set(false)">
-                    <span class="sd" [class]="'sd ' + (a.level === 'critical' ? 'red' : 'amber')"></span>
-                    <span class="col"><b>{{ a.tenant_name }}</b><span class="small muted">{{ a.message }}</span></span>
-                  </a>
-                } @empty { <div class="empty small">Yeni bildirim yok</div> }
-              </div>
-            }
-          </div>
-
-          <div class="me-wrap">
-            <button class="me" (click)="meOpen.set(!meOpen()); bellOpen.set(false)">
-              <span class="av sm">{{ persona().initials }}</span>
-              <span class="col me-t"><b>{{ persona().name }}</b><small>{{ persona().role }}</small></span>
-              <ui-icon name="chevronDown" [size]="15" class="faint" />
-            </button>
-            @if (meOpen()) {
-              <div class="pop card me-pop">
-                <div class="me-h">
-                  <span class="av">{{ persona().initials }}</span>
-                  <span class="col"><b>{{ persona().name }}</b><span class="xs muted">{{ data.session()?.email }}</span></span>
-                </div>
-                <div class="me-r"><span class="xs faint">Rol</span><b class="small">{{ roleLabel() }}</b></div>
-                @if (data.session()?.tenantId) { <div class="me-r"><span class="xs faint">Şirket</span><b class="small">{{ data.currentTenant().company_name }}</b></div> }
-                <button class="btn block mt-1" (click)="logout()"><ui-icon name="logout" [size]="15" /> Çıkış yap / rol değiştir</button>
-              </div>
-            }
-          </div>
-        </header>
-
+        </div>
         <main (click)="bellOpen.set(false); meOpen.set(false)"><router-outlet /></main>
       </div>
     </div>
@@ -121,41 +115,34 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
     </div>
   `,
   styles: [`
-    .shell { display: grid; grid-template-columns: 262px minmax(0, 1fr); min-height: 100vh; }
+    .shell { min-height: 100vh; display: flex; flex-direction: column; }
 
-    /* Kenar çubuğu: sayfadan ayrık, yuvarlak köşeli beyaz kartlar */
-    .side { position: sticky; top: 0; height: 100vh; padding: 14px 4px 14px 14px; display: flex; flex-direction: column; gap: 12px; z-index: 90; }
-    .side > * { background: #fff; border-radius: var(--r-xl); border: 1px solid var(--line); }
-    .brand { display: flex; align-items: center; gap: 12px; padding: 14px 16px; color: var(--text); }
-    .logo { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--navy); color: #fff; flex-shrink: 0; }
-    .brand-t b { display: block; font-size: 15.5px; font-weight: 600; letter-spacing: -.01em; }
-    .brand-t small { display: block; font-size: 12px; color: var(--text-3); }
-    nav { flex: 1; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
-    .group { margin: 12px 8px 4px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--text-3); cursor: default; }
-    .nav { display: flex; align-items: center; gap: 12px; padding: 5px 12px 5px 5px; border-radius: var(--pill); color: var(--text-2); font-weight: 500; font-size: 14px; transition: background .15s, color .15s; }
-    .ni { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--gray-soft); color: var(--text-2); transition: background .15s, color .15s; flex-shrink: 0; }
+    /* Üst menü: tek satır, ortada hap şeklinde sekmeler */
+    .top { position: sticky; top: 0; z-index: 80; display: flex; align-items: center; gap: 10px; padding: 12px 28px; background: rgba(243,244,248,.86); backdrop-filter: blur(14px); }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--text); margin-right: 8px; flex: none; }
+    .logo { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, var(--acc-2), var(--acc)); color: #fff; flex-shrink: 0; box-shadow: 0 8px 18px -10px rgba(30,58,138,.9); }
+    .brand-t b { display: block; font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+    .brand-t small { display: block; font-size: 11.5px; color: var(--text-3); }
+    .tnav { display: flex; align-items: center; gap: 2px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: var(--pill); box-shadow: 0 1px 2px rgba(15,23,41,.04); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .nav { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: var(--pill); color: var(--text-2); font-weight: 500; font-size: 13.5px; white-space: nowrap; transition: background .15s, color .15s; }
     .nav:hover { background: var(--surface-2); color: var(--text); }
-    .nav.on { background: var(--navy); color: #fff; font-weight: 600; }
-    .nav.on .ni { background: rgba(255,255,255,.14); color: #fff; }
-    .ni[data-tone=blue] { background: var(--c-blue-soft); color: var(--c-blue); }
-    .ni[data-tone=teal] { background: var(--c-teal-soft); color: var(--c-teal); }
-    .ni[data-tone=violet] { background: var(--c-violet-soft); color: var(--c-violet); }
-    .ni[data-tone=peach] { background: var(--c-peach-soft); color: var(--c-peach); }
-    .ni[data-tone=navy] { background: var(--navy-soft); color: var(--navy); }
-    .nav.on .ni[data-tone] { background: rgba(255,255,255,.16); color: #fff; }
-    .nb { font-size: 11.5px; font-weight: 600; min-width: 22px; height: 20px; padding: 0 7px; border-radius: var(--pill); background: var(--red); color: #fff; display: inline-grid; place-items: center; }
-    .foot { padding: 12px 16px; font-size: 12px; line-height: 1.45; color: var(--text-3); }
+    .nav.on { background: var(--navy); color: #fff; font-weight: 600; box-shadow: 0 8px 16px -10px rgba(11,31,75,.8); }
+    .nav ui-icon { opacity: .75; } .nav.on ui-icon { opacity: 1; }
+    .sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; flex: none; }
+    .tnav > .sep:first-child { display: none; }
+    .group { display: none; }
+    .nb { font-size: 11px; font-weight: 600; min-width: 19px; height: 19px; padding: 0 6px; border-radius: var(--pill); background: var(--red); color: #fff; display: inline-grid; place-items: center; }
 
-    /* Üst bar */
-    .main { min-width: 0; display: flex; flex-direction: column; }
-    .top { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px; padding: 14px 32px 14px 14px; background: rgba(238,242,249,.9); backdrop-filter: blur(10px); }
-    .crumb { display: inline-flex; align-items: center; gap: 8px; height: 40px; font-size: 14px; white-space: nowrap; }
-    .crumb b { font-size: 18px; font-weight: 600; letter-spacing: -.015em; color: var(--text); }
+    .main { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+    main { view-transition-name: page; }
+    .sub { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 28px 2px; min-height: 46px; }
+    .crumb { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; white-space: nowrap; }
+    .crumb b { font-size: 13.5px; font-weight: 600; color: var(--text); }
     .c-area { color: var(--text-3); }
     .chip { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--pill); font-size: 13px; white-space: nowrap; }
-    .tenant-pick { padding: 0 4px 0 16px; margin-left: 8px; }
+    .tenant-pick { padding: 0 4px 0 16px; margin-left: auto; }
     .tenant-pick .tenant { height: 30px; border: 0; background-color: var(--surface-2); font-weight: 600; max-width: 290px; }
-    .company { font-weight: 600; margin-left: 8px; }
+    .company { font-weight: 600; margin-left: auto; }
     .live { font-weight: 500; color: var(--text-2); }
     .sd { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
     .sd.green { background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
@@ -168,7 +155,7 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
     .pop-h { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 10px; }
     .pop-i { display: flex; gap: 12px; align-items: baseline; padding: 10px; border-radius: var(--r-md); color: var(--text); line-height: 1.4; }
     .pop-i:hover { background: var(--surface-2); }
-    .me { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px 0 3px; background: #fff; border-radius: var(--pill); border: 1px solid var(--line); cursor: pointer; font: inherit; color: inherit; text-align: left; }
+    .me { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px 0 3px; background: #fff; border-radius: var(--pill); border: 1px solid var(--line); cursor: pointer; font: inherit; color: inherit; }
     .me:hover { border-color: var(--line-2); }
     .me-wrap { position: relative; }
     .me-pop { width: 290px; padding: 14px; }
@@ -176,19 +163,19 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
     .me-r { display: flex; justify-content: space-between; align-items: center; padding: 6px 2px; gap: 12px; }
     .me-r b { text-align: right; }
     .me .av { width: 30px; height: 30px; background: var(--navy); color: #fff; }
-    .me b { font-size: 13px; font-weight: 600; line-height: 1.2; } .me small { font-size: 11.5px; color: var(--text-3); line-height: 1.2; }
-    .me-t { gap: 0; }
     .mobile-only { display: none; }
-    @media (max-width: 1100px) {
-      .shell { grid-template-columns: minmax(0, 1fr); }
-      .side { position: fixed; left: 0; top: 0; width: 284px; transform: translateX(-110%); transition: transform .25s; }
-      .side.open { transform: none; }
-      .side.open > * { box-shadow: var(--shadow-lg); }
+    @media (max-width: 1560px) { .live-t { display: none; } .live { padding: 0 14px; } .brand-t small { display: none; } .nav > ui-icon { display: none; } .nav { padding: 0 13px; } }
+    @media (max-width: 1220px) {
       .mobile-only { display: inline-flex; }
-      .top { padding: 12px 20px; }
+      .tnav { display: none; position: absolute; left: 16px; right: 16px; top: 62px; flex-direction: column; align-items: stretch; border-radius: 24px; padding: 10px; box-shadow: var(--shadow-lg); overflow: visible; }
+      .tnav.open { display: flex; }
+      .tnav .sep { display: none; }
+      .tnav .group.mobile-only { display: block; margin: 10px 12px 4px; font-size: 12px; color: var(--text-3); }
+      .nav { height: 42px; }
+      .nav .nb { margin-left: auto; }
+      .scrim { position: fixed; inset: 0; z-index: 70; background: rgba(15,23,41,.18); }
+      .top, .sub { padding-left: 16px; padding-right: 16px; }
     }
-    @media (max-width: 900px) { .me-t, .c-area, .crumb ui-icon { display: none; } }
-    @media (max-width: 760px) { .live { display: none; } .tenant-pick .tenant { max-width: 170px; } .top { padding: 10px 12px; } }
   `],
 })
 export class AppComponent {

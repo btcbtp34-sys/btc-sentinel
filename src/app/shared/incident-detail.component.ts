@@ -258,8 +258,6 @@ const BAND_TONE: Record<string, string> = { P1: 'red', P2: 'amber' };
 
     ui-band { margin-bottom: 0; }
     ui-band .back { display: flex; width: fit-content; }
-    .glass-pill.hot { background: rgba(251,146,60,.28); border-color: rgba(253,186,116,.55); color: #fff; }
-    .glass-pill.mono { font-size: 12px; }
 
     .dfacts { padding: 20px 24px; }
     .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }

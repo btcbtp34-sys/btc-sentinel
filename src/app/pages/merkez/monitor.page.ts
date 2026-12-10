@@ -7,7 +7,6 @@ import { SolmanGroup, groupSolman, solmanSeverity } from '../../data/solman';
 import { SentinelDataService } from '../../data/sentinel-data.service';
 import { CH, axis, chartOpts } from '../../shared/format';
 import { IconComponent } from '../../shared/icon.component';
-import { BandComponent } from '../../shared/band.component';
 
 type F = 'all' | 'crit' | 'warn' | 'ok';
 
@@ -19,18 +18,16 @@ const SEV_WORD: Record<string, string> = { P1: 'Acil', P2: 'Yüksek', P3: 'Orta'
 @Component({
   selector: 'app-monitor',
   standalone: true,
-  imports: [BandComponent, FormsModule, RouterLink, IconComponent],
+  imports: [FormsModule, RouterLink, IconComponent],
   template: `
     <div class="page">
-      <ui-band [tone]="bandTone()" live="Canlı · {{ clock() }}" [title]="leadMain()" text="{{ data.tenants().length }} müşteri bağlı. Kartlara tıklayarak listeyi süzün; satıra tıklayınca müşterinin detayı açılır.">
-        <div band-side class="ftiles" role="group" aria-label="Filtre">
+        <div class="fcards" role="group" aria-label="Filtre">
           @for (f of filters; track f.key) {
-            <button class="ft" [attr.data-tone]="ftTone[f.key]" [class.on]="filter() === f.key" (click)="filter.set(f.key)" [attr.aria-pressed]="filter() === f.key">
-              <span class="fn">{{ cnt(f.key) }}</span><span class="fl"><i></i>{{ f.label }}</span>
+            <button class="fc" [attr.data-tone]="ftTone[f.key]" [class.on]="filter() === f.key" (click)="filter.set(f.key)" [attr.aria-pressed]="filter() === f.key">
+              <span class="fc-l"><i></i>{{ f.label }}</span><span class="fc-n">{{ cnt(f.key) }}</span><span class="fc-go"></span>
             </button>
           }
         </div>
-      </ui-band>
       <section class="card">
         <div class="toolbar">
           <label class="search"><ui-icon name="search" [size]="16" /><input class="input" placeholder="Müşteri ara…" aria-label="Müşteri ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>

@@ -6,23 +6,20 @@ import { CUSTOMER_STATE_LABEL, CustomerState, customerState, plainTitle } from '
 import { SentinelDataService } from '../../data/sentinel-data.service';
 import { fmtMin } from '../../shared/format';
 import { IconComponent } from '../../shared/icon.component';
-import { BandComponent } from '../../shared/band.component';
 
 @Component({
   selector: 'app-incidents',
   standalone: true,
-  imports: [BandComponent, FormsModule, RouterLink, IconComponent],
+  imports: [FormsModule, RouterLink, IconComponent],
   template: `
     <div class="page">
-      <ui-band [tone]="count('you') ? 'amber' : 'green'" live="Canlı · BTC 7/24 izliyor" [title]="leadTitle()" text="{{ count('btc') }} olayla BTC ilgileniyor. Kartlara tıklayarak listeyi süzün; satıra tıklayınca olayın detayı açılır.">
-        <div band-side class="ftiles" role="group" aria-label="Filtre">
+        <div class="fcards" role="group" aria-label="Filtre">
           @for (f of filters; track f.key) {
-            <button class="ft" [attr.data-tone]="ftTone[f.key]" [class.on]="state() === f.key" (click)="state.set(f.key)" [attr.aria-pressed]="state() === f.key">
-              <span class="fn">{{ cnt(f.key) }}</span><span class="fl"><i></i>{{ f.label }}</span>
+            <button class="fc" [attr.data-tone]="ftTone[f.key]" [class.on]="state() === f.key" (click)="state.set(f.key)" [attr.aria-pressed]="state() === f.key">
+              <span class="fc-l"><i></i>{{ f.label }}</span><span class="fc-n">{{ cnt(f.key) }}</span><span class="fc-go"></span>
             </button>
           }
         </div>
-      </ui-band>
       <section class="card">
         <div class="toolbar">
           <label class="search"><ui-icon name="search" [size]="16" /><input class="input" placeholder="Olay ara…" aria-label="Olay ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>

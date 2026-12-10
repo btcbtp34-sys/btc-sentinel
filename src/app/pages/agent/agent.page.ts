@@ -96,16 +96,6 @@ const TONE: Record<St, string> = { ok: 'green', warn: 'amber', crit: 'red' };
   `,
   styles: [`
     .b-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-    .gk { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 14px; border-radius: 20px; color: #fff; text-decoration: none;
-      background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.06)); border: 1px solid rgba(255,255,255,.18);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.22); backdrop-filter: blur(10px); min-width: 0; }
-    .gk-l { font-size: 12.5px; color: rgba(255,255,255,.72); font-weight: 500; }
-    .gk-v { font-family: var(--display); font-size: 34px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-    .gk-v.w { font-size: 24px; letter-spacing: -.015em; line-height: 1.15; }
-    .gk-v small { font-size: 14px; font-weight: 600; margin-left: 5px; color: rgba(255,255,255,.7); letter-spacing: 0; }
-    .gk-f { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255,255,255,.72); }
-    .gk-f .d { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; flex: none; }
-    .gk-f .d[data-s=warn] { background: #fbbf24; } .gk-f .d[data-s=crit] { background: #f87171; }
     @media (max-width: 640px) { .b-kpis { grid-template-columns: minmax(0, 1fr); } }
     .cols { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; }
     .it.static { cursor: default; align-items: center; }
