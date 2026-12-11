@@ -2,17 +2,16 @@ import { Injectable, computed, signal } from '@angular/core';
 import { ALERTS, CANNED_ANSWERS, DEDUP_RULES, IGNORE_RULES, RAG_DOCS } from './mock-ops';
 import { INCIDENTS } from './mock-incidents';
 import { CONSULTANTS, TENANTS } from './mock-tenants';
-import { SOLMAN_ALERTS } from './solman';
+import { SOLMAN_ALERTS, SolmanAlert } from './solman';
 import { Alert, ChatMessage, Incident, IncidentStatus, Tenant } from './models';
 
 /** Prototip rolleri */
-export type Role = 'customer' | 'ops' | 'basis';
+export type Role = 'customer' | 'ops';
 export interface Session { role: Role; name: string; title: string; initials: string; email: string; tenantId?: string; }
 
 export const ROLE_INFO: Record<Role, { label: string; desc: string; icon: string; home: string; areas: string[] }> = {
-  customer: { label: 'Müşteri kullanıcısı', desc: 'Şirketinizin SAP olaylarını izleyin', icon: 'building', home: '/portal/genel-bakis', areas: ['portal'] },
+  customer: { label: 'Müşteri', desc: 'Şirketinizin SAP olaylarını izleyin', icon: 'building', home: '/portal/genel-bakis', areas: ['portal'] },
   ops: { label: 'BTC Operasyon', desc: 'Tüm müşterileri izleyin, olayları atayın', icon: 'monitor', home: '/merkez/izleme', areas: ['home', 'merkez', 'portal'] },
-  basis: { label: 'Müşteri IT / Basis', desc: "Sunucudaki Agent'ı yönetin", icon: 'server', home: '/agent', areas: ['agent', 'portal'] },
 };
 const SESSION_KEY = 'btc-sentinel-session';
 
@@ -41,7 +40,11 @@ export class SentinelDataService {
   readonly session = signal<Session | null>(this.loadSession());
 
   private loadSession(): Session | null {
-    try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null'); } catch { return null; }
+    try {
+      const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null');
+      // Eski 'basis' rolü kaldırıldı: müşteri ekranı olarak açılır
+      return s && s.role !== 'ops' ? { ...s, role: 'customer' } : s;
+    } catch { return null; }
   }
 
   login(s: Session) {
@@ -105,6 +108,26 @@ export class SentinelDataService {
 
   acknowledgeSolman(id: string, who: string) {
     this.solman.update(list => list.map(a => (a.id === id || a.parent_id === id ? { ...a, acknowledged_by: who } : a)));
+  }
+
+  /** Sistem alarmı işlemleri (kök alarm + bağlı alarmlar birlikte) */
+  private patchSolman(id: string, f: (a: SolmanAlert) => Partial<SolmanAlert>) {
+    this.solman.update(list => list.map(a => (a.id === id || a.parent_id === id ? { ...a, ...f(a) } : a)));
+  }
+  assignSolman(id: string, who: string) {
+    this.patchSolman(id, a => ({ acknowledged_by: who, notes: a.id === id ? [...(a.notes ?? []), { time: this.now(), who: 'Operasyon', text: `${who} atandı.` }] : a.notes }));
+  }
+  noteSolman(id: string, who: string, text: string) {
+    this.solman.update(list => list.map(a => (a.id === id ? { ...a, notes: [...(a.notes ?? []), { time: this.now(), who, text }] } : a)));
+  }
+  closeSolman(id: string, who: string) {
+    this.patchSolman(id, a => ({ closed: true, acknowledged_by: a.acknowledged_by ?? who, notes: a.id === id ? [...(a.notes ?? []), { time: this.now(), who, text: 'Kapatıldı.' }] : a.notes }));
+  }
+
+  /** Müşteri (canlı izleme) notları */
+  readonly tenantNotes = signal<Record<string, { time: string; who: string; text: string }[]>>({});
+  noteTenant(id: string, who: string, text: string) {
+    this.tenantNotes.update(m => ({ ...m, [id]: [...(m[id] ?? []), { time: this.now(), who, text }] }));
   }
 
   /** Chatbot simülasyonu – anahtar kelime eşleşmesi */

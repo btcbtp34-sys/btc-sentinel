@@ -1,6 +1,8 @@
-import { Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { CUSTOMER_STATE_LABEL, customerState, plainTitle, tenantHealth } from '../../data/plain';
+import { Location } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { CUSTOMER_STATE_LABEL, customerState, plainTitle, tenantHealth, urgencyLabel } from '../../data/plain';
 import { Incident } from '../../data/models';
 import { SentinelDataService } from '../../data/sentinel-data.service';
 import { ChartComponent } from '../../shared/chart.component';
@@ -8,15 +10,17 @@ import { axis, chartOpts, fmtMin } from '../../shared/format';
 import { IconComponent } from '../../shared/icon.component';
 import { CountComponent } from '../../shared/count.component';
 import { BandComponent } from '../../shared/band.component';
+import { DrawerComponent } from '../../shared/drawer.component';
 
 /**
- * Genel Bakış (premium örnek): koyu geçişli durum bandı + cam KPI'lar,
- * katmanlı gölgeli kartlar, sıralı beliren satırlar, geçişli grafik.
+ * Müşteri portalının tek sayfası: durum bandı, kendi sistem bilgileri, açık/kapanan kayıtlar.
+ * Kayda basınca sağ panelde durum, danışman ve mesajlar açılır. Müşteriye çözüm önerisi
+ * gösterilmez (çözümü BTC ekibi uygular; müşteri yalnızca takip eder ve mesaj yazar).
  */
 @Component({
   selector: 'app-overview',
   standalone: true,
-  imports: [RouterLink, IconComponent, ChartComponent, CountComponent, BandComponent],
+  imports: [FormsModule, IconComponent, ChartComponent, CountComponent, BandComponent, DrawerComponent],
   template: `
     @let t = data.currentTenant();
     @let k = t.kpi_summary;
@@ -29,11 +33,11 @@ import { BandComponent } from '../../shared/band.component';
           <span class="glass-pill"><ui-icon name="shield" [size]="14" /> {{ t.sla_tier }}</span>
         </div>
         <div band-side class="kstrip">
-          <a class="ks" routerLink="/portal/olaylar">
-            <span class="ks-l">Açık sorun</span>
+          <button class="ks" type="button" (click)="view.set('open'); scrollTo('kayitlar')">
+            <span class="ks-l">Açık kayıt</span>
             <span class="ks-v"><ui-count [value]="open().length" /></span>
-            <span class="ks-f"><i [attr.data-s]="mine() ? 'warn' : 'ok'"></i>@if (mine()) { {{ mine() }}'i sizden yanıt bekliyor } @else { Hepsi BTC'de }</span>
-          </a>
+            <span class="ks-f"><i [attr.data-s]="mine() ? 'warn' : 'ok'"></i>@if (mine()) { {{ mine() }}'i sizden bilgi bekliyor } @else { Hepsi BTC'de }</span>
+          </button>
           <div class="ks">
             <span class="ks-l">Zamanında çözüm</span>
             <span class="ks-v"><ui-count [value]="k.sla_compliance_pct" [decimals]="1" prefix="%" /></span>
@@ -48,59 +52,74 @@ import { BandComponent } from '../../shared/band.component';
       </ui-band>
 
       <div class="duo">
-        <!-- Açık sorunlar -->
-        <section class="pcard">
+        <!-- Kayıtlar -->
+        <section class="pcard" id="kayitlar">
           <header class="ph">
-            <div><h3>Açık sorunlar</h3><span class="phs">Önem sırasına göre</span></div>
-            <a class="more" routerLink="/portal/olaylar">Tümünü gör <ui-icon name="arrowRight" [size]="14" /></a>
+            <div><h3>Kayıtlarınız</h3><span class="phs">Basın, durumunu ve mesajları görün</span></div>
+            <div class="vt" role="group" aria-label="Kayıt filtresi">
+              <button type="button" [class.on]="view() === 'open'" (click)="view.set('open')">Açık <b>{{ open().length }}</b></button>
+              <button type="button" [class.on]="view() === 'done'" (click)="view.set('done')">Kapanan <b>{{ closed().length }}</b></button>
+            </div>
           </header>
-          @if (open().length) {
+          @if (list().length) {
             <ul class="rows">
-              @for (i of open().slice(0, 5); track i.incident_id; let n = $index) {
+              @for (i of list(); track i.incident_id; let n = $index) {
                 <li [style.--i]="n">
-                  <a class="row-a" [routerLink]="['/portal/olaylar', i.incident_id]">
+                  <button type="button" class="row-a" [class.on]="sel() === i.incident_id" (click)="openRec(i.incident_id)">
                     <span class="sev" [attr.data-s]="i.severity"><ui-icon [name]="i.severity === 'P1' ? 'zap' : i.severity === 'P2' ? 'alert' : 'info'" [size]="16" /></span>
                     <span class="rb">
                       <span class="rt">{{ title(i) }}</span>
                       <span class="rm">
                         <span class="av xs-av">{{ initials(i.assigned_consultant.name) }}</span>
-                        {{ stateLabel(i) }}
+                        {{ stateLabel(i) }} · <span class="mono">{{ i.incident_id }}</span>
                       </span>
                     </span>
-                    <span class="sla">
-                      <span class="sla-t" [attr.data-t]="slaTone(i)">{{ fmt(i.sla_remaining_minutes) }}</span>
-                      <span class="sla-b"><i [style.width.%]="slaPct(i)" [attr.data-t]="slaTone(i)"></i></span>
-                    </span>
-                  </a>
+                    @if (view() === 'open') {
+                      <span class="sla">
+                        <span class="sla-t" [attr.data-t]="slaTone(i)">{{ fmt(i.sla_remaining_minutes) }}</span>
+                        <span class="sla-b"><i [style.width.%]="slaPct(i)" [attr.data-t]="slaTone(i)"></i></span>
+                      </span>
+                    } @else {
+                      <span class="ok-t"><ui-icon name="checkCircle" [size]="15" /> Çözüldü</span>
+                    }
+                  </button>
                 </li>
               }
             </ul>
           } @else {
             <div class="empty-p">
               <span class="ok-ic"><ui-icon name="check" [size]="22" /></span>
-              <b>Her şey yolunda</b>
-              <span class="faint small">Açık sorununuz yok. BTC sisteminizi izlemeye devam ediyor.</span>
+              <b>{{ view() === 'open' ? 'Her şey yolunda' : 'Henüz kapanan kayıt yok' }}</b>
+              <span class="faint small">{{ view() === 'open' ? 'Açık kaydınız yok. BTC sisteminizi izlemeye devam ediyor.' : 'Çözülen kayıtlar burada listelenir.' }}</span>
             </div>
           }
         </section>
 
-        <!-- Son yaptıklarımız -->
+        <!-- Sistem bilgileri -->
         <section class="pcard">
-          <header class="ph"><div><h3>Son yaptıklarımız</h3><span class="phs">BTC ekibinin son hareketleri</span></div></header>
-          <ol class="feed">
-            @for (e of activity(); track $index; let n = $index) {
-              <li [style.--i]="n" [attr.data-k]="e.kind">
-                <span class="fdot"><ui-icon [name]="kindIcon(e.kind)" [size]="13" /></span>
-                <a class="fb" [routerLink]="['/portal/olaylar', e.id]">
-                  <span class="ft2">{{ e.action }}</span>
-                  <span class="fm">{{ e.time }} · {{ e.title }}</span>
-                </a>
-              </li>
-            }
-          </ol>
+          <header class="ph"><div><h3>Sistem bilgileriniz</h3><span class="phs">{{ t.company_name }}</span></div></header>
+          <ul class="sys">
+            <li><span class="si"><ui-icon name="database" [size]="16" /></span><span class="sk">SAP sistemi</span><b>{{ t.sap_system_id }}</b></li>
+            <li><span class="si" [attr.data-s]="a.sap_rfc_ping === 'OK' ? 'ok' : 'bad'"><ui-icon name="pulse" [size]="16" /></span><span class="sk">SAP durumu</span>
+              <b>{{ a.sap_rfc_ping === 'OK' ? 'Çalışıyor' : 'Yanıt yok' }}@if (a.sap_latency_ms != null) { <span class="faint"> · {{ a.sap_latency_ms }} ms</span> }</b></li>
+            <li><span class="si" [attr.data-s]="a.status === 'ONLINE' ? 'ok' : a.status === 'WARNING' ? 'warn' : 'bad'"><ui-icon name="monitor" [size]="16" /></span><span class="sk">İzleme</span>
+              <b>{{ a.status === 'ONLINE' ? 'Aktif' : a.status === 'WARNING' ? 'Gecikmeli' : 'Kopuk' }}<span class="faint"> · son veri {{ a.last_data_flow }}</span></b></li>
+            <li><span class="si"><ui-icon name="server" [size]="16" /></span><span class="sk">İzleme ajanı</span><b class="mono">{{ a.agent_id }} · v{{ a.agent_version }}</b></li>
+            <li><span class="si"><ui-icon name="shield" [size]="16" /></span><span class="sk">Destek paketi</span><b>{{ t.sla_tier }}</b></li>
+            <li><span class="si"><ui-icon name="clock" [size]="16" /></span><span class="sk">Mesai saatleri</span><b>{{ t.business_hours }}</b></li>
+          </ul>
+          <div class="team">
+            <span class="phs">Danışmanlarınız</span>
+            <ul>
+              @for (c of consultants(); track c[0]) {
+                <li><span class="av xs-av">{{ initials(c[1].primary) }}</span><span class="grow">{{ c[1].primary }}</span><span class="tag">{{ c[0] }}</span></li>
+              }
+            </ul>
+          </div>
         </section>
       </div>
 
+      <div class="duo">
       <!-- Grafik -->
       <section class="pcard">
         <header class="ph">
@@ -109,7 +128,79 @@ import { BandComponent } from '../../shared/band.component';
         </header>
         <div class="chart-b"><ui-chart type="bar" [data]="trend()" [options]="trendOpts" height="230px" /></div>
       </section>
+
+      <!-- Son yaptıklarımız -->
+      <section class="pcard">
+        <header class="ph"><div><h3>Son yaptıklarımız</h3><span class="phs">BTC ekibinin son hareketleri</span></div></header>
+        <ol class="feed">
+          @for (e of activity(); track $index; let n = $index) {
+            <li [style.--i]="n" [attr.data-k]="e.kind">
+              <span class="fdot"><ui-icon [name]="kindIcon(e.kind)" [size]="13" /></span>
+              <button type="button" class="fb" (click)="openRec(e.id)">
+                <span class="ft2">{{ e.action }}</span>
+                <span class="fm">{{ e.time }} · {{ e.title }}</span>
+              </button>
+            </li>
+          }
+        </ol>
+      </section>
+      </div>
     </div>
+
+    <!-- Kayıt paneli (müşteri görünümü: çözüm önerisi yok) -->
+    <ui-drawer [open]="!!cur()" label="Kayıt detayı" (closed)="openRec(null)">
+      @if (cur(); as i) {
+        @let st = cState(i);
+        <header class="dw-head" [class.red]="i.severity === 'P1' && st !== 'done'" [class.amber]="i.severity === 'P2' && st !== 'done'">
+          <div class="glass-pills">
+            <span class="glass-pill"><b>{{ urgency(i.severity) }}</b></span>
+            <span class="glass-pill" [class.hot]="st === 'you'">{{ stateWord[st] }}</span>
+            <span class="glass-pill mono">{{ i.incident_id }}</span>
+          </div>
+          <h2>{{ title(i) }}</h2>
+          <p>{{ i.friendly_description }}</p>
+        </header>
+        <div class="dw-b">
+          <section class="dw-sec">
+            <h4><ui-icon name="activity" [size]="15" /> Durum</h4>
+            <div class="who">
+              <span class="av lg navy">{{ initials(i.assigned_consultant.name) }}</span>
+              <span class="col grow"><span class="xs faint">İlgilenen danışman</span><b>{{ i.assigned_consultant.name }}</b><span class="small muted">{{ i.assigned_consultant.role }}</span></span>
+              @if (st !== 'done') { <span class="tag">{{ fmt(i.sla_remaining_minutes) }} içinde</span> }
+            </div>
+            <p class="dw-txt mt-2">{{ doing(i) }}</p>
+          </section>
+
+          <section class="dw-sec">
+            <h4><ui-icon name="messages" [size]="15" /> Mesajlar</h4>
+            <ul class="msgs">
+              @for (m of msgs(); track $index) {
+                <li [class.me]="m.kind === 'customer'">
+                  <span class="av sm">{{ initials(m.actor) }}</span>
+                  <div class="bub"><div class="xs faint">{{ m.actor }} · {{ m.time }}</div>{{ m.action }}</div>
+                </li>
+              } @empty { <li class="faint small">Henüz mesaj yok.</li> }
+            </ul>
+            @if (st !== 'done') {
+              <div class="compose">
+                <input class="input grow" [(ngModel)]="draft" (keydown.enter)="send(i)" placeholder="Danışmanınıza bir mesaj yazın…" aria-label="Mesaj">
+                <button class="btn primary" [disabled]="!draft.trim()" (click)="send(i)"><ui-icon name="send" [size]="15" /> Gönder</button>
+              </div>
+            }
+          </section>
+
+          <section class="dw-sec">
+            <h4><ui-icon name="file" [size]="15" /> Kayıt bilgileri</h4>
+            <div class="kv">
+              <div><div class="k">Kayıt no</div><div class="v mono">{{ i.incident_id }}</div></div>
+              <div><div class="k">Modül · işlem</div><div class="v mono">{{ i.module }} · {{ i.tcode }}</div></div>
+              <div><div class="k">Etkilenen</div><div class="v">{{ i.affected_users }} kullanıcı</div></div>
+              <div><div class="k">İlk görülme</div><div class="v">{{ when(i.first_seen_at) }}</div></div>
+            </div>
+          </section>
+        </div>
+      }
+    </ui-drawer>
   `,
   styles: [`
     :host { --shadow-p: 0 1px 1px rgba(15,23,41,.03), 0 4px 10px -4px rgba(15,23,41,.08), 0 18px 36px -24px rgba(15,23,41,.22); }
@@ -127,7 +218,7 @@ import { BandComponent } from '../../shared/band.component';
     .phs { display: block; font-size: 12.5px; color: var(--text-3); margin-top: 2px; }
     .more { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--acc-text); }
     .more:hover { gap: 7px; }
-    .duo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+    .duo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
 
     /* Sıralı beliriş */
     .rows li, .feed li { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i) * 60ms + 120ms); }
@@ -169,6 +260,40 @@ import { BandComponent } from '../../shared/band.component';
     .ft2 { font-size: 13.5px; font-weight: 600; line-height: 1.45; }
     .fm { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+    .row-a { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+    .row-a.on { background: var(--acc-soft); }
+    .ok-t { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--green-text); }
+    button.ks { border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; background: none; }
+    .fb { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+    .vt { display: inline-flex; padding: 4px; gap: 2px; border-radius: var(--pill); background: var(--navy-soft); }
+    .vt button { height: 30px; padding: 0 14px; border: 0; border-radius: var(--pill); background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .vt button b { font-size: 12px; opacity: .7; }
+    .vt button.on { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(11,31,75,.15); }
+
+    .sys { list-style: none; margin: 0; padding: 0 24px 6px; }
+    .sys li { display: grid; grid-template-columns: 34px 120px minmax(0, 1fr); align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px dashed var(--line); font-size: 13.5px; }
+    .sys li:last-child { border-bottom: 0; }
+    .si { width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; background: var(--acc-soft); color: var(--acc); }
+    .si[data-s=ok] { background: var(--green-soft); color: var(--green); }
+    .si[data-s=warn] { background: var(--amber-soft); color: var(--amber); }
+    .si[data-s=bad] { background: var(--red-soft); color: var(--red); }
+    .sk { color: var(--text-3); font-size: 12.5px; }
+    .sys b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sys b .faint { font-weight: 500; }
+    .team { margin: 8px 16px 16px; padding: 14px 16px; border-radius: 18px; background: var(--surface-2); }
+    .team ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+    .team li { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+    .team .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .who { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 18px; }
+    .who b { font-size: 15px; }
+    .msgs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+    .msgs li { display: flex; gap: 10px; align-items: flex-start; }
+    .msgs li.me { flex-direction: row-reverse; }
+    .bub { background: var(--surface-2); border-radius: 14px; padding: 9px 13px; font-size: 13.5px; line-height: 1.5; max-width: 80%; }
+    .msgs li.me .bub { background: var(--acc-soft); }
+    .compose { display: flex; gap: 8px; margin-top: 14px; }
+
     .tot { display: flex; align-items: baseline; gap: 6px; }
     .tot b { font-family: var(--display); font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: var(--text); }
     .tot span { font-size: 12.5px; color: var(--text-3); }
@@ -181,6 +306,42 @@ import { BandComponent } from '../../shared/band.component';
 })
 export class OverviewPage {
   data = inject(SentinelDataService);
+  private router = inject(Router);
+  private location = inject(Location);
+
+  view = signal<'open' | 'done'>('open');
+  private route = inject(ActivatedRoute);
+  sel = signal<string | null>(this.route.snapshot.queryParamMap.get('kayit'));
+  draft = '';
+  urgency = urgencyLabel;
+  cState = customerState;
+  stateWord = CUSTOMER_STATE_LABEL;
+
+  closed = computed(() => this.data.tenantIncidents().filter(i => customerState(i) === 'done'));
+  list = computed(() => (this.view() === 'open' ? this.open() : this.closed()));
+  cur = computed(() => this.data.tenantIncidents().find(i => i.incident_id === this.sel()) ?? null);
+  msgs = computed(() => (this.cur()?.timeline ?? []).filter(e => e.kind === 'consultant' || e.kind === 'customer'));
+  consultants = computed(() => Object.entries(this.data.currentTenant().consultants));
+
+  openRec(id: string | null) {
+    this.sel.set(id);
+    this.location.replaceState(this.router.serializeUrl(this.router.createUrlTree([], { relativeTo: this.route, queryParams: { kayit: id }, queryParamsHandling: 'merge' })));
+  }
+  scrollTo(id: string) { document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  when(iso: string) { const d = new Date(iso); return isNaN(+d) ? iso : d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  doing(i: Incident) {
+    const s = customerState(i);
+    if (s === 'done') return 'Bu kayıt çözüldü. Tekrar yaşarsanız danışmanınıza mesaj yazabilirsiniz.';
+    if (s === 'you') return `${i.assigned_consultant.name} çözüm için sizden ek bilgi bekliyor. Aşağıdan mesaj yazabilirsiniz.`;
+    return `${i.assigned_consultant.name} sorunu inceliyor. Sizden bir şey gerekmiyor; gelişmeler burada görünür.`;
+  }
+  send(i: Incident) {
+    const t = this.draft.trim();
+    if (!t) return;
+    this.data.addComment(i.incident_id, 'Siz', t, 'customer');
+    this.draft = '';
+    this.data.notify('Mesajınız danışmanınıza iletildi.', 'success', 'Gönderildi');
+  }
 
   title = plainTitle;
   fmt = fmtMin;
@@ -240,6 +401,8 @@ export class OverviewPage {
   activity = computed(() =>
     this.data.tenantIncidents()
       .flatMap(i => i.timeline.map(e => ({ ...e, id: i.incident_id, title: plainTitle(i) })))
+      // Müşteriye iç işleyiş (YZ / self-servis) gösterilmez; yalnızca ekip ve müşteri hareketleri
+      .filter(e => e.kind !== 'ai' && !/self-servis/i.test(e.action))
       .sort((a, b) => b.time.localeCompare(a.time))
       .slice(0, 5),
   );

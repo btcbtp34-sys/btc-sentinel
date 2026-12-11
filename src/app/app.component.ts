@@ -46,6 +46,14 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
 
         <span class="grow"></span>
 
+        @if (area() === 'portal' && !data.tenantLocked()) {
+          <label class="chip tenant-pick" title="Müşteri gözüyle bak: hangi müşterinin portalını görmek istiyorsunuz?">
+            <span class="xs faint">Müşteri</span>
+            <select class="select sm tenant" [ngModel]="data.currentTenantId()" (ngModelChange)="data.currentTenantId.set($event)">
+              @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.company_name }}</option> }
+            </select>
+          </label>
+        }
         <span class="chip live" [title]="liveText()"><span class="sd" [class]="'sd ' + liveTone()"></span><span class="live-t">{{ liveText() }}</span></span>
 
         <div class="bell-wrap">
@@ -85,22 +93,6 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
       @if (menuOpen()) { <div class="scrim mobile-only" (click)="menuOpen.set(false)"></div> }
 
       <div class="main">
-        <div class="sub">
-          <div class="crumb">
-            <span class="c-area">{{ areaLabel() }}</span>
-            @if (pageLabel()) { <ui-icon name="chevronRight" [size]="14" class="faint" /><b>{{ pageLabel() }}</b> }
-          </div>
-          @if (area() === 'portal' && !data.tenantLocked()) {
-            <label class="chip tenant-pick" title="Müşteri gözüyle bak: hangi müşterinin portalını görmek istiyorsunuz?">
-              <span class="xs faint">Müşteri</span>
-              <select class="select sm tenant" [ngModel]="data.currentTenantId()" (ngModelChange)="data.currentTenantId.set($event)">
-                @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.company_name }}</option> }
-              </select>
-            </label>
-          } @else if (data.tenantLocked()) {
-            <span class="chip company"><ui-icon name="building" [size]="15" /> {{ data.currentTenant().company_name }}</span>
-          }
-        </div>
         <main (click)="bellOpen.set(false); meOpen.set(false)"><router-outlet /></main>
       </div>
     </div>
@@ -135,12 +127,14 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
 
     .main { min-width: 0; flex: 1; display: flex; flex-direction: column; }
     main { view-transition-name: page; }
-    .sub { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 28px 2px; min-height: 46px; }
+    .sub { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding: 4px 28px 8px; }
+    main { padding-top: 14px; }
     .crumb { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; white-space: nowrap; }
     .crumb b { font-size: 13.5px; font-weight: 600; color: var(--text); }
     .c-area { color: var(--text-3); }
     .chip { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--pill); font-size: 13px; white-space: nowrap; }
-    .tenant-pick { padding: 0 4px 0 16px; margin-left: auto; }
+    .tenant-pick { padding: 0 4px 0 14px; background: #fff; }
+    @media (max-width: 1560px) { .tenant-pick .xs { display: none; } .tenant-pick { padding-left: 4px; } .tenant-pick .tenant { max-width: 220px; } }
     .tenant-pick .tenant { height: 30px; border: 0; background-color: var(--surface-2); font-weight: 600; max-width: 290px; }
     .company { font-weight: 600; margin-left: auto; }
     .live { font-weight: 500; color: var(--text-2); }
@@ -195,8 +189,6 @@ export class AppComponent {
       title: 'Müşteri ekranları', hint: 'Müşteri firmanın çalışanları kullanır', icon: 'building', color: 'var(--blue)',
       items: [
         { path: '/portal/genel-bakis', label: 'Genel Bakış', tone: 'blue', icon: 'dashboard' },
-        { path: '/portal/olaylar', label: 'Olaylar', tone: 'peach', icon: 'ticket', badge: () => this.data.tenantIncidents().filter(i => i.status === 'SELF_SERVICE_READY').length },
-        { path: '/portal/asistan', label: 'Asistan', tone: 'violet', icon: 'message' },
       ],
     },
     {
@@ -208,17 +200,12 @@ export class AppComponent {
         { path: '/merkez/yonetim', label: 'Yönetim', tone: 'violet', icon: 'settings' },
       ],
     },
-    {
-      title: 'Agent (müşteri sunucusu)', hint: 'Müşterinin Basis / IT ekibi kullanır', icon: 'server', color: 'var(--text-2)',
-      items: [{ path: '/agent', label: 'Agent Konsolu', tone: 'teal', icon: 'terminal' }],
-    },
   ];
 
   area = computed(() => {
     const u = this.url();
     if (u.startsWith('/portal')) return 'portal';
     if (u.startsWith('/merkez')) return 'merkez';
-    if (u.startsWith('/agent')) return 'agent';
     if (u.startsWith('/giris')) return 'login';
     return 'home';
   });
@@ -227,9 +214,9 @@ export class AppComponent {
     for (const g of this.groups) for (const it of g.items) if (u.startsWith(it.path)) return it.label;
     return '';
   });
-  areaLabel = computed(() => ({ portal: 'Müşteri Portalı', merkez: 'Operasyon Merkezi', agent: 'Agent (localhost:8085)', home: 'Başlangıç', login: '' })[this.area()]);
+  areaLabel = computed(() => ({ portal: 'Müşteri Portalı', merkez: 'Operasyon Merkezi', home: 'Başlangıç', login: '' })[this.area()]);
 
-  private groupArea: Record<string, string> = { 'Müşteri ekranları': 'portal', 'BTC ekibi ekranları': 'merkez', 'Agent (müşteri sunucusu)': 'agent' };
+  private groupArea: Record<string, string> = { 'Müşteri ekranları': 'portal', 'BTC ekibi ekranları': 'merkez' };
   canSee(area: string) { const s = this.data.session(); return !!s && ROLE_INFO[s.role].areas.includes(area); }
   visibleGroups = computed(() => { this.data.session(); return this.groups.filter(g => this.canSee(this.groupArea[g.title])); });
   roleLabel = computed(() => { const s = this.data.session(); return s ? ROLE_INFO[s.role].label : ''; });

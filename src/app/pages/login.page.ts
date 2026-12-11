@@ -8,7 +8,6 @@ import { IconComponent } from '../shared/icon.component';
 const PERSONA: Record<Role, { name: string; title: string; user: string }> = {
   customer: { name: 'Ahmet Yılmaz', title: 'Anahtar Kullanıcı', user: 'ahmet.yilmaz' },
   ops: { name: 'Deniz Koç', title: 'BTC Operasyon', user: 'deniz.koc' },
-  basis: { name: 'Murat Şen', title: 'Basis Yöneticisi', user: 'murat.sen' },
 };
 
 @Component({

@@ -26,7 +26,7 @@ export function customerState(i: Incident): CustomerState {
 }
 
 export const CUSTOMER_STATE_LABEL: Record<CustomerState, string> = {
-  you: 'Sizin adımınız bekleniyor',
+  you: 'Sizden bilgi bekleniyor',
   btc: 'BTC ilgileniyor',
   done: 'Çözüldü',
 };

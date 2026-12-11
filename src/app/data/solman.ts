@@ -40,7 +40,12 @@ export interface SolmanAlert {
   correlation_reason?: string;
   /** Agent tarafında aynı soruna bağlı olay */
   incident_id?: string;
+  /** Atanan BTC uzmanı */
   acknowledged_by?: string;
+  /** Kapatıldı (çözüldü) */
+  closed?: boolean;
+  /** Ekip notları */
+  notes?: { time: string; who: string; text: string }[];
 }
 
 /* ---------- Managed Object ayrıştırma ---------- */
@@ -254,4 +259,57 @@ export function groupSolman(all: SolmanAlert[]): SolmanGroup[] {
 
 /** Açık (üstlenilmemiş) ve P1/P2 kök alarmlar: menü rozeti ve izleme özeti için */
 export const openCriticalRoots = (all: SolmanAlert[]) =>
-  groupSolman(all).filter(g => !g.root.acknowledged_by && ['P1', 'P2'].includes(solmanSeverity(g.root)));
+  groupSolman(all).filter(g => !g.root.acknowledged_by && !g.root.closed && ['P1', 'P2'].includes(solmanSeverity(g.root)));
+
+
+/* ---------- Yapay zekâ önerisi ve benzer geçmiş vakalar (prototip) ---------- */
+
+export interface PastCase { id: string; when: string; who: string; similarity: number; fix: string; took: string; }
+
+/** Kapatılmış benzer alarmlar (anonim): aynı SolMan alarm türünde geçmişte ne yapıldı */
+export const SOLMAN_HISTORY: Record<string, PastCase[]> = {
+  'Host not available': [
+    { id: 'ALM-2026-0412', when: '14.11.2026', who: 'Mert Arslan', similarity: 92, fix: 'Sanallaştırma katmanında sunucu askıda kalmıştı; yeniden başlatıldı, ardından DB ve SAP örnekleri sırayla açıldı.', took: '48 dk' },
+    { id: 'ALM-2026-0377', when: '02.10.2026', who: 'Deniz Koç', similarity: 81, fix: 'Ağ anahtarında port kapanmıştı; müşteri ağ ekibi portu açtı.', took: '1 sa 20 dk' },
+  ],
+  'ABAP Instance not available': [
+    { id: 'ALM-2026-0398', when: '21.11.2026', who: 'Deniz Koç', similarity: 89, fix: 'ICM HTTP portu takılı kalmıştı; SMICM ile ICM yeniden başlatıldı.', took: '15 dk' },
+    { id: 'ALM-2026-0331', when: '09.09.2026', who: 'Mert Arslan', similarity: 74, fix: 'Sertifika süresi dolmuştu; STRUST ile yenilendi.', took: '35 dk' },
+  ],
+  'Java instance not available': [
+    { id: 'ALM-2026-0355', when: '30.09.2026', who: 'Mert Arslan', similarity: 84, fix: 'server0 bellek yetersizliğinden düştü; heap artırılıp örnek yeniden başlatıldı.', took: '40 dk' },
+  ],
+  'Database Unavailable': [
+    { id: 'ALM-2026-0401', when: '17.11.2026', who: 'Mert Arslan', similarity: 90, fix: '/hana/log doldu; log yedeği düzeltilip alan açıldı, veritabanı açıldı.', took: '1 sa 05 dk' },
+  ],
+  'File System Full': [
+    { id: 'ALM-2026-0420', when: '25.11.2026', who: 'Deniz Koç', similarity: 93, fix: 'Eski trace dosyaları temizlendi, /usr/sap/trans arşivlendi.', took: '20 dk' },
+    { id: 'ALM-2026-0389', when: '12.10.2026', who: 'Mert Arslan', similarity: 78, fix: 'Dizin 50 GB genişletildi.', took: '45 dk' },
+  ],
+  'Status of Most Recent Data Backup': [
+    { id: 'ALM-2026-0408', when: '19.11.2026', who: 'Mert Arslan', similarity: 88, fix: 'Yedek hedefinde alan kalmamıştı; eski yedekler silinip yedek elle yeniden alındı.', took: '1 sa 30 dk' },
+  ],
+  'Status of Most Recent Log Backups': [
+    { id: 'ALM-2026-0415', when: '22.11.2026', who: 'Mert Arslan', similarity: 91, fix: 'Backint ajanının parolası değişmişti; güncellendi, log yedekleri yeniden başladı.', took: '30 dk' },
+    { id: 'ALM-2026-0362', when: '05.10.2026', who: 'Deniz Koç', similarity: 76, fix: 'Log yedek dizini doluydu; temizlenip genişletildi.', took: '50 dk' },
+  ],
+  'ASE Error Messages': [
+    { id: 'ALM-2026-0372', when: '08.10.2026', who: 'Mert Arslan', similarity: 85, fix: 'number of locks yetersizdi; sp_configure ile artırıldı.', took: '25 dk' },
+  ],
+  'High Number of ABAP Short Dumps': [
+    { id: 'ALM-2026-0418', when: '24.11.2026', who: 'Deniz Koç', similarity: 80, fix: 'Dump\'lar tek bir Z raporundan geliyordu; ilgili BTC olayına bağlandı, geliştirici düzeltti.', took: '2 sa' },
+  ],
+};
+
+const AI_CONF: Record<string, number> = {
+  'Host not available': 86, 'ABAP Instance not available': 91, 'Java instance not available': 78, 'Database Unavailable': 84,
+  'File System Full': 94, 'Status of Most Recent Data Backup': 82, 'Status of Most Recent Log Backups': 89, 'ASE Error Messages': 77,
+  'High Number of ABAP Short Dumps': 73,
+};
+
+/** Liste kartında gösterilen öneri: ilk adım + güven + benzer vakalar */
+export function solmanAi(a: SolmanAlert) {
+  const steps = SOLMAN_CATALOG[a.name]?.steps ?? [];
+  const past = SOLMAN_HISTORY[a.name] ?? [];
+  return { confidence: AI_CONF[a.name] ?? 70, suggestion: past[0]?.fix ?? steps[0] ?? '', steps, past };
+}

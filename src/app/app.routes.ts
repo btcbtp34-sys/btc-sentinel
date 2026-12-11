@@ -1,4 +1,5 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { authGuard, guestGuard } from './data/auth.guard';
 
 export const routes: Routes = [
@@ -9,23 +10,23 @@ export const routes: Routes = [
   // Müşteri Portalı (BTC Sentinel Portal)
   { path: 'portal', redirectTo: 'portal/genel-bakis', pathMatch: 'full' },
   { path: 'portal/genel-bakis', canActivate: [authGuard], data: { area: 'portal' }, loadComponent: () => import('./pages/portal/overview.page').then(m => m.OverviewPage), title: 'Genel Bakış · Müşteri Portalı' },
-  { path: 'portal/olaylar', canActivate: [authGuard], data: { area: 'portal' }, loadComponent: () => import('./pages/portal/incidents.page').then(m => m.IncidentsPage), title: 'Olaylar · Müşteri Portalı' },
-  { path: 'portal/olaylar/:id', canActivate: [authGuard], data: { area: 'portal' }, loadComponent: () => import('./pages/portal/incident.page').then(m => m.IncidentPage), title: 'Olay · Müşteri Portalı' },
-  { path: 'portal/asistan', canActivate: [authGuard], data: { area: 'portal' }, loadComponent: () => import('./pages/portal/assistant.page').then(m => m.AssistantPage), title: 'Asistan · Müşteri Portalı' },
+  // Müşteri tarafında tek sayfa: eski olay/asistan bağlantıları Genel Bakış'a gider
+  { path: 'portal/olaylar', redirectTo: 'portal/genel-bakis', pathMatch: 'full' },
+  { path: 'portal/olaylar/:id', redirectTo: ({ params }) => inject(Router).createUrlTree(['/portal/genel-bakis'], { queryParams: { kayit: params['id'] } }) },
+  { path: 'portal/asistan', redirectTo: 'portal/genel-bakis', pathMatch: 'full' },
 
   // Operasyon Merkezi (BTC Sentinel Core)
   { path: 'merkez', redirectTo: 'merkez/izleme', pathMatch: 'full' },
   { path: 'merkez/izleme', canActivate: [authGuard], data: { area: 'merkez' }, loadComponent: () => import('./pages/merkez/monitor.page').then(m => m.MonitorPage), title: 'Canlı İzleme · Operasyon' },
-  { path: 'merkez/izleme/:id', canActivate: [authGuard], data: { area: 'merkez' }, loadComponent: () => import('./pages/merkez/tenant-detail.page').then(m => m.TenantDetailPage), title: 'Müşteri · Canlı İzleme' },
+  { path: 'merkez/izleme/:id', redirectTo: ({ params }) => inject(Router).createUrlTree(['/merkez/izleme'], { queryParams: { musteri: params['id'] } }) },
   { path: 'merkez/alarmlar', canActivate: [authGuard], data: { area: 'merkez' }, loadComponent: () => import('./pages/merkez/alarms.page').then(m => m.AlarmsPage), title: 'Sistem Alarmları · Operasyon' },
-  { path: 'merkez/alarmlar/:id', canActivate: [authGuard], data: { area: 'merkez' }, loadComponent: () => import('./pages/merkez/alarm-detail.page').then(m => m.AlarmDetailPage), title: 'Alarm · Sistem Alarmları' },
+  // Detaylar listenin sağ panelinde açılır
+  { path: 'merkez/alarmlar/:id', redirectTo: ({ params }) => inject(Router).createUrlTree(['/merkez/alarmlar'], { queryParams: { alarm: params['id'] } }) },
   { path: 'merkez/triage', canActivate: [authGuard], data: { area: 'merkez' }, loadComponent: () => import('./pages/merkez/triage.page').then(m => m.TriagePage), title: 'Triage Kuyruğu · Operasyon' },
-  { path: 'merkez/triage/:id', canActivate: [authGuard], data: { area: 'merkez' }, loadComponent: () => import('./pages/merkez/triage-detail.page').then(m => m.TriageDetailPage), title: 'Olay · Triage' },
+  { path: 'merkez/triage/:id', redirectTo: ({ params }) => inject(Router).createUrlTree(['/merkez/triage'], { queryParams: { olay: params['id'] } }) },
   { path: 'merkez/yonetim', canActivate: [authGuard], data: { area: 'merkez' }, loadComponent: () => import('./pages/merkez/admin.page').then(m => m.AdminPage), title: 'Yönetim · Operasyon' },
   { path: 'merkez/yonetim/musteri/:id', canActivate: [authGuard], data: { area: 'merkez' }, loadComponent: () => import('./pages/merkez/tenant-settings.page').then(m => m.TenantSettingsPage), title: 'Müşteri ayarları · Yönetim' },
 
-  // Müşteri sunucusundaki BTC Sentinel Agent'ın yerel ekranı
-  { path: 'agent', canActivate: [authGuard], data: { area: 'agent' }, loadComponent: () => import('./pages/agent/agent.page').then(m => m.AgentPage), title: 'Agent Konsolu · BTC Sentinel' },
 
   { path: '**', redirectTo: 'giris' },
 ];
