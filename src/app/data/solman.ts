@@ -1,4 +1,5 @@
-import { Severity } from './models';
+import { Incident, Severity } from './models';
+import { Env, prdSid } from './systems';
 
 /* =========================================================================
    SAP Solution Manager (SolMan) e-posta alarmları
@@ -40,6 +41,11 @@ export interface SolmanAlert {
   correlation_reason?: string;
   /** Agent tarafında aynı soruna bağlı olay */
   incident_id?: string;
+  /** Sistem ortamı (boşsa canlı sistem) ve sunucu alarmlarında sistem kodu */
+  env?: Env;
+  sid?: string;
+  /** Hedef çözüm süresine kalan dakika */
+  sla_min?: number;
   /** Atanan BTC uzmanı */
   acknowledged_by?: string;
   /** Kapatıldı (çözüldü) */
@@ -88,13 +94,21 @@ export const isPartialOutage = (a: SolmanAlert) => /RFC Ping successful/i.test(a
  *   Red + Availability → P1 (kısmi kesintide P2)
  *   Red + Exceptions   → P2 (short dump artışı, ASE uyarısı P3)
  *   Yellow             → P4
+ *   QAS / DEV sistemi  → en fazla P3 (canlı iş etkilenmez)
  */
 export function solmanSeverity(a: SolmanAlert): Severity {
   if (a.rating !== 'Red') return 'P4';
+  if (solmanEnv(a) !== 'PRD') return 'P3';
   if (a.name === 'High Number of ABAP Short Dumps' || a.name === 'ASE Error Messages') return 'P3';
   if (a.category === 'Availability') return isPartialOutage(a) ? 'P2' : 'P1';
   return 'P2';
 }
+
+export const solmanEnv = (a: SolmanAlert): Env => a.env ?? 'PRD';
+export const solmanSid = (a: SolmanAlert) => a.sid ?? (parseManagedObject(a.managed_object, a.managed_object_type).sid || prdSid(a.tenant_id));
+/** Kalan süre: alarm bir olaya bağlıysa olayın süresi geçerlidir */
+export const solmanSla = (a: SolmanAlert, incidents: Incident[]) =>
+  incidents.find(i => i.incident_id === a.incident_id)?.sla_remaining_minutes ?? a.sla_min ?? 240;
 
 /* ---------- Alarm kataloğu: başlık ve çözüm adımları ---------- */
 
@@ -186,13 +200,13 @@ export const SOLMAN_ALERTS: SolmanAlert[] = [
 
   // Marmara: log yedekleri alınamıyor → /hana/log doluyor
   {
-    id: 'SM-3104', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>',
+    id: 'SM-3104', sla_min: 52, tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>',
     name: 'Status of Most Recent Log Backups', start_time_raw: '03.12.2026 03:21:36 TURKEY', end_time_raw: '03.12.2026 03:21:36 TURKEY',
     managed_object: 'MBW', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
     text_value: 'Status of Most Recent Log Backup:Alert Text=3|Alert ID=038 MBW', mail_count: 6, last_mail: '15:21',
   },
   {
-    id: 'SM-3105', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>',
+    id: 'SM-3105', sla_min: 52, sid: 'MBW', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>',
     name: 'File System Full', start_time_raw: '03.12.2026 14:13:04 TURKEY', end_time_raw: '03.12.2026 14:13:04 TURKEY',
     managed_object: 'mdbwhana01', managed_object_type: 'Host (Server)', rating: 'Red', category: 'Exceptions',
     metrics: FS('mdbwhana01', 'MBW', '/hana/log/MBW'), mail_count: 9, last_mail: '17:13',
@@ -201,14 +215,14 @@ export const SOLMAN_ALERTS: SolmanAlert[] = [
 
   // Karadeniz: ABAP örneği HTTP'den yanıt vermiyor (RFC çalışıyor) + PO Java örneği
   {
-    id: 'SM-3106', tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', sender: 'SOLMAN <solman@karadeniz-lojistik.example>',
+    id: 'SM-3106', sla_min: 64, tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', sender: 'SOLMAN <solman@karadeniz-lojistik.example>',
     name: 'ABAP Instance not available', start_time_raw: '03.12.2026 16:46:35 UTC+3', end_time_raw: '03.12.2026 16:46:35 UTC+3',
     managed_object: 'KLP~ABAP~klsapapp02_KLP_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Availability',
     text_value: 'RFC Ping successful\nRunning\n[RC=600] URL https://klsapapp02:44300/sap/public/ping called unsuccessfully [Reason: Error to perform http request cause by java.net.SocketTimeoutException: Read timed out (local port 60087 to address 10.60.12.8 (klsapapp02.karadeniz.local), remote port 44300 to address 10.60.12.8 (klsapapp02.karadeniz.local)).; nested exception is: java.net.SocketTimeoutException: Read timed out',
     mail_count: 8, last_mail: '17:16',
   },
   {
-    id: 'SM-3107', tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', sender: 'SOLMAN <solman@karadeniz-lojistik.example>',
+    id: 'SM-3107', sla_min: 118, tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', sender: 'SOLMAN <solman@karadeniz-lojistik.example>',
     name: 'Java instance not available', start_time_raw: '03.12.2026 15:05:33 UTC+3', end_time_raw: '03.12.2026 15:05:33 UTC+3',
     managed_object: 'KLJ~JAVA~klpo01_KLJ_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Availability',
     text_value: 'Java Instance Http Availability [RC=600] URL http://klpo01:50000/startPage called unsuccessfully [Reason: Error to perform http request cause by java.net.SocketTimeoutException: Read timed out',
@@ -217,14 +231,14 @@ export const SOLMAN_ALERTS: SolmanAlert[] = [
 
   // Ege: veri yedeği başarısız + ASE kaynak uyarısı
   {
-    id: 'SM-3108', tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>',
+    id: 'SM-3108', sla_min: 88, tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>',
     name: 'Status of Most Recent Data Backup', start_time_raw: '02.12.2026 23:05:21 TURKEY', end_time_raw: '02.12.2026 23:05:21 TURKEY',
     managed_object: 'EGP00001', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
     text_value: 'Status of Most Recent Data Backup…… EGP00001….. Error: The last data backup failed. Without a recent data backup, your database cannot be recovered to its most recent state.',
     mail_count: 1, last_mail: '23:05',
   },
   {
-    id: 'SM-3109', tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>',
+    id: 'SM-3109', sla_min: 210, tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>',
     name: 'ASE Error Messages', start_time_raw: '03.12.2026 00:08:30 UTC+3', end_time_raw: '03.12.2026 00:08:30 UTC+3',
     managed_object: 'EGB00001', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
     text_value: 'Severity 17: Insufficient Ressources     EGB00001', mail_count: 3, last_mail: '02:08',
@@ -237,6 +251,56 @@ export const SOLMAN_ALERTS: SolmanAlert[] = [
     managed_object: 'PRD~ABAP~sapprd-app01_PRD_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Exceptions',
     text_value: 'Number of Short Dumps on instance  PRD~ABAP~sapprd-app01_PRD_00 10',
     mail_count: 5, last_mail: '17:05', incident_id: 'INC-2026-8491',
+  },
+
+  // Test ve geliştirme sistemleri (QAS / DEV)
+  {
+    id: 'SM-3111', tenant_id: 'TNT-1001', tenant_name: 'Anadolu Enerji', sender: 'SOLMAN <solman@anadolu-enerji.example>', env: 'QAS', sid: 'QAS', sla_min: 240,
+    name: 'File System Full', start_time_raw: '03.12.2026 13:20:11 TURKEY', end_time_raw: '03.12.2026 13:20:11 TURKEY',
+    managed_object: 'anqas01', managed_object_type: 'Host (Server)', rating: 'Red', category: 'Exceptions',
+    mail_count: 4, last_mail: '16:20', metrics: FS('anqas01', 'QAS', '/hana/backup'),
+  },
+  {
+    id: 'SM-3112', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>', env: 'DEV', sid: 'D01', sla_min: 185,
+    name: 'File System Full', start_time_raw: '03.12.2026 11:42:50 TURKEY', end_time_raw: '03.12.2026 11:42:50 TURKEY',
+    managed_object: 'mddev01', managed_object_type: 'Host (Server)', rating: 'Red', category: 'Exceptions',
+    mail_count: 6, last_mail: '16:42', metrics: FS('mddev01', 'D01', '/usr/sap/D01'),
+  },
+  {
+    id: 'SM-3113', tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', sender: 'SOLMAN <solman@karadeniz-lojistik.example>', env: 'DEV', sid: 'KLD', sla_min: 160,
+    name: 'File System Full', start_time_raw: '03.12.2026 09:30:05 TURKEY', end_time_raw: '03.12.2026 09:30:05 TURKEY',
+    managed_object: 'kldev01', managed_object_type: 'Host (Server)', rating: 'Red', category: 'Exceptions',
+    mail_count: 8, last_mail: '16:30', metrics: FS('kldev01', 'KLD', '/sapmnt'),
+  },
+  {
+    id: 'SM-3114', tenant_id: 'TNT-1005', tenant_name: 'Trakya Otomotiv', sender: 'SOLMAN <solman@trakya-otomotiv.example>', env: 'QAS', sid: 'TOQ', sla_min: 300,
+    name: 'Status of Most Recent Data Backup', start_time_raw: '03.12.2026 02:10:44 TURKEY', end_time_raw: '03.12.2026 02:10:44 TURKEY',
+    managed_object: 'TOQ00001', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
+    mail_count: 1, last_mail: '02:10', text_value: 'Status of Most Recent Data Backup…… TOQ00001….. Error: The last data backup failed.',
+  },
+  {
+    id: 'SM-3115', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>', env: 'QAS', sid: 'Q01', sla_min: 270,
+    name: 'High Number of ABAP Short Dumps', start_time_raw: '03.12.2026 14:05:19 TURKEY', end_time_raw: '03.12.2026 14:05:19 TURKEY',
+    managed_object: 'Q01~ABAP~mdqas01_Q01_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Exceptions',
+    mail_count: 3, last_mail: '16:05', text_value: 'Number of Short Dumps on instance  Q01~ABAP~mdqas01_Q01_00 24', acknowledged_by: 'Deniz Koç',
+  },
+  {
+    id: 'SM-3116', tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>', env: 'QAS', sid: 'EGQ', sla_min: 195,
+    name: 'ABAP Instance not available', start_time_raw: '03.12.2026 15:48:02 TURKEY', end_time_raw: '03.12.2026 15:48:02 TURKEY',
+    managed_object: 'EGQ~ABAP~egqas01_EGQ_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Availability',
+    mail_count: 3, last_mail: '17:08', text_value: 'RFC Ping successful\nRunning\n[RC=600] URL https://egqas01:44300/sap/public/ping called unsuccessfully [Reason: Read timed out]',
+  },
+  {
+    id: 'SM-3117', tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>', env: 'DEV', sid: 'EGD', sla_min: 330,
+    name: 'High Number of ABAP Short Dumps', start_time_raw: '03.12.2026 12:15:37 TURKEY', end_time_raw: '03.12.2026 12:15:37 TURKEY',
+    managed_object: 'EGD~ABAP~egdev01_EGD_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Exceptions',
+    mail_count: 2, last_mail: '14:15', text_value: 'Number of Short Dumps on instance  EGD~ABAP~egdev01_EGD_00 17',
+  },
+  {
+    id: 'SM-3118', tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', sender: 'SOLMAN <solman@karadeniz-lojistik.example>', env: 'QAS', sid: 'KLQ', sla_min: 0,
+    name: 'Status of Most Recent Data Backup', start_time_raw: '02.12.2026 22:40:09 TURKEY', end_time_raw: '02.12.2026 22:40:09 TURKEY',
+    managed_object: 'KLQ00001', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
+    mail_count: 1, last_mail: '22:40', text_value: 'Status of Most Recent Data Backup…… KLQ00001….. Error: The last data backup failed.', acknowledged_by: 'Mert Arslan', closed: true,
   },
 ];
 

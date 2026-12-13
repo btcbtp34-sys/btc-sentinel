@@ -7,75 +7,91 @@ import { Incident } from '../../data/models';
 import { plainTitle } from '../../data/plain';
 import { SentinelDataService } from '../../data/sentinel-data.service';
 import { SolmanAlert, solmanTitle } from '../../data/solman';
+import { GroupByComponent } from '../../shared/group-by.component';
+import { groupRows, toggled } from '../../shared/grouping';
+import { KpiKey, KpisComponent } from '../../shared/kpis.component';
+import { ENVS, prdSid } from '../../data/systems';
 import { DrawerComponent } from '../../shared/drawer.component';
-import { fmtMin, statusInfo } from '../../shared/format';
+import { fmtMin, slaTone, statusInfo } from '../../shared/format';
 import { IconComponent } from '../../shared/icon.component';
 
-type F = 'new' | 'active' | 'done' | 'all';
+type F = 'open' | 'new' | 'active' | 'done' | 'all';
+type Sort = 'pri' | 'sla' | 'cnt';
 
 /**
- * Triage kuyruğu: her kartta YZ önerisi, benzer geçmiş vaka ve hızlı işlemler (ata / not / kapat).
- * Karta basınca detay sağdaki panelde açılır (?olay=ID); ayrı detay sayfası yok.
+ * Triage kuyruğu: sık satırlı tablo; müşteri ya da kayıt adına göre gruplanabilir, danışman satırdan atanır.
+ * Satıra basınca YZ önerisi, geçmiş vakalar ve işlemler sağdaki panelde açılır (?olay=ID).
  */
 @Component({
   selector: 'app-triage',
   standalone: true,
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, KpisComponent, GroupByComponent],
   template: `
-    <div class="page">
-      <div class="fcards" role="group" aria-label="Filtre">
-        @for (f of filters; track f.key) {
-          <button class="fc" [attr.data-tone]="ftTone[f.key]" [class.on]="filter() === f.key" (click)="filter.set(f.key)" [attr.aria-pressed]="filter() === f.key">
-            <span class="fc-l"><i></i>{{ f.label }}</span><span class="fc-n">{{ cnt(f.key) }}</span><span class="fc-go"></span>
-          </button>
-        }
-      </div>
+    <div class="page dense">
+      <ui-kpis [tenant]="tenant()" [env]="env()" (pick)="onKpi($event)" />
       <section class="card">
-        <div class="toolbar">
-          <label class="search"><ui-icon name="search" [size]="16" /><input class="input" placeholder="Olay ara…" aria-label="Olay ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
-          <select class="select" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="tenant.set($event)">
+        <div class="toolbar dt-bar">
+          <select class="select sm" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="tenant.set($event)">
             <option value="">Tüm müşteriler</option>
             @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
           </select>
+          <select class="select sm" aria-label="Ortam" [ngModel]="env()" (ngModelChange)="env.set($event)">
+            <option value="">Tüm ortamlar</option>
+            @for (e of envs; track e) { <option [value]="e">{{ e }}</option> }
+          </select>
+          <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID, olay ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
+          <select class="select sm" aria-label="Öncelik" [ngModel]="pri()" (ngModelChange)="pri.set($event)">
+            <option value="">Tüm öncelikler</option>
+            @for (p of pris; track p) { <option [value]="p">{{ p }} · {{ lvlLabel[p] }}</option> }
+          </select>
+          <select class="select sm" aria-label="Durum" [ngModel]="filter()" (ngModelChange)="filter.set($event)">
+            @for (f of filters; track f.key) { <option [value]="f.key">{{ f.label }} ({{ cnt(f.key) }})</option> }
+          </select>
+          <select class="select sm" aria-label="Sırala" [ngModel]="sort()" (ngModelChange)="sort.set($event)">
+            <option value="pri">Önceliğe göre</option><option value="sla">Kalan süreye göre</option><option value="cnt">Tekrar sayısına göre</option>
+          </select>
+          <span class="grow"></span>
+          <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" />
         </div>
-        <ul class="ilist">
-          @for (i of rows(); track i.incident_id) {
-            @let ai = i.ai_analysis;
-            @let top = ai.rag_matches[0];
-            <li>
-              <div class="it rc" role="button" tabindex="0" [class.on]="sel() === i.incident_id" (click)="openInc(i.incident_id)" (keydown.enter)="openInc(i.incident_id)">
-                <span class="lvl"><span [class]="'dot ' + lvlTone[i.severity]"></span>{{ lvlLabel[i.severity] }}</span>
-                <span class="body">
-                  <span class="ttl">{{ title(i) }}</span>
-                  <span class="sub">{{ i.friendly_description }}</span>
-                  <span class="meta"><span>{{ short(i) }}</span><span>{{ st(i) }}</span><span>{{ i.module }} · {{ i.tcode }}</span><span>{{ i.affected_users }} kullanıcı</span></span>
-
-                  @if (!done(i)) {
-                    <span class="rc-ai">
-                      <div class="sg">
-                        <span class="ic"><ui-icon name="sparkles" [size]="15" /></span>
-                        <span class="tx"><b>YZ ÖNERİSİ · %{{ ai.confidence_score }} GÜVEN</b><span>{{ suggestion(i) }}</span></span>
-                      </div>
-                      <div class="pc">
-                        <span class="ic"><ui-icon name="history" [size]="15" /></span>
-                        @if (top) {
-                          <span class="tx"><b>{{ ai.rag_matches.length }} BENZER GEÇMİŞ VAKA · EN YAKINI %{{ top.similarity_pct }}</b><span>{{ top.resolution_note }}</span></span>
-                        } @else {
-                          <span class="tx"><b>BENZER VAKA YOK</b><span>Bu hata ilk kez görülüyor.</span></span>
+        <div class="tbl-wrap">
+          <table class="dt">
+            <thead><tr><th>Öncelik</th><th>Kayıt / sorun</th><th>Müşteri / SID</th><th>Kaynak</th><th>Durum</th><th>Sorumlu</th><th>Tekrar</th><th>Kalan süre</th></tr></thead>
+            <tbody>
+              @for (g of groups(); track g.key) {
+                @if (g.key) {
+                  <tr class="grp" (click)="toggle(g.key)">
+                    <td colspan="8"><button type="button" [attr.aria-expanded]="!shut().has(g.key)"><ui-icon [name]="shut().has(g.key) ? 'chevronRight' : 'chevronDown'" [size]="16" /> <span class="gl">{{ groupLabel() }}:</span> <b>{{ g.key }}</b> <span class="gn">{{ g.rows.length }}</span></button></td>
+                  </tr>
+                }
+                @if (!shut().has(g.key)) {
+                  @for (i of g.rows; track i.incident_id) {
+                    @let wait = i.status === 'AI_TRIAGED';
+                    <tr class="rw" tabindex="0" [class.on]="sel() === i.incident_id" [class.off]="done(i)" (click)="openInc(i.incident_id)" (keydown.enter)="openInc(i.incident_id)">
+                      <td><span class="lvl" [title]="lvlLabel[i.severity]"><span [class]="'dot ' + lvlTone[i.severity]"></span>{{ i.severity }}</span></td>
+                      <td><span class="t1">{{ title(i) }}</span><span class="t2 mono">{{ i.incident_id }}{{ i.itsm_ticket ? ' · ' + i.itsm_ticket : '' }}</span></td>
+                      <td><span class="t0">{{ short(i) }}</span><span class="t2 mono">{{ sid(i.tenant_id) }} / PRD</span></td>
+                      <td>{{ i.source_type }}<span class="t2">{{ i.module }} · {{ i.tcode }}</span></td>
+                      <td><span [class]="'tag sm ' + (done(i) ? 'green' : wait ? 'amber' : 'blue')">{{ st(i) }}</span></td>
+                      <td (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+                        @if (done(i)) { {{ i.assigned_consultant.name }} } @else {
+                          <label class="ow" [class.none]="wait" [title]="wait ? 'Önerilen: ' + recommended(i) : 'Yeniden ata'">{{ wait ? 'Atanmadı' : i.assigned_consultant.name }} <ui-icon name="chevronDown" [size]="12" />
+                            <select [ngModel]="wait ? '' : i.assigned_consultant.name" (ngModelChange)="assign(i, $event)" aria-label="Danışman ata">
+                              <option value="" disabled>Danışman seçin</option>
+                              @for (c of candidates(i); track c.name) { <option [value]="c.name">{{ c.name }} ({{ c.active_tickets }}/{{ c.capacity }} iş){{ c.name === recommended(i) ? ' · önerilen' : '' }}</option> }
+                            </select>
+                          </label>
                         }
-                      </div>
-                    </span>
+                      </td>
+                      <td>{{ i.occurrence_count }}@if (solmanFor(i).length) { <span class="faint"> · {{ solmanFor(i).length }} alarm</span> }</td>
+                      <td>@if (done(i)) { <span class="faint">—</span> } @else { <span [class]="'tag sm ' + slaTone(i.sla_remaining_minutes)">{{ fmt(i.sla_remaining_minutes) }}</span> }</td>
+                    </tr>
                   }
-
-                  <ng-container *ngTemplateOutlet="acts; context: { $implicit: i }" />
-                </span>
-                <span class="side">{{ done(i) ? 'Çözüldü' : fmt(i.sla_remaining_minutes) + ' kaldı' }}</span>
-              </div>
-            </li>
-          } @empty {
-            <li class="empty-s">Bu filtrede olay yok.</li>
-          }
-        </ul>
+                }
+              }
+              @if (!rows().length) { <tr><td colspan="8" class="empty-s">Bu filtrede olay yok.</td></tr> }
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
 
@@ -198,19 +214,14 @@ type F = 'new' | 'active' | 'done' | 'all';
     </ui-drawer>
   `,
   styles: [`
-    .toolbar .search { width: 260px; }
-    .toolbar .select { min-width: 180px; }
-    .ilist .sub { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
     .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: var(--pill); background: #fff; font-size: 12.5px; }
     .chip .k { color: var(--text-3); }
     .chip.mono { font-size: 12px; color: var(--c-violet-text); }
     .pbtn .faint { font-weight: 500; }
-    @media (max-width: 760px) { .toolbar .search, .toolbar .select { flex: 1; width: auto; min-width: 0; } }
   `],
 })
 export class TriagePage {
-  ftTone: Record<string, string> = { new: 'peach', active: 'blue', done: 'green', all: 'violet' };
   data = inject(SentinelDataService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -224,11 +235,19 @@ export class TriagePage {
   lvlTone: Record<string, string> = { P1: 'red', P2: 'amber', P3: 'gray', P4: 'gray' };
 
   filters: { key: F; label: string }[] = [
-    { key: 'new', label: 'Yeni' }, { key: 'active', label: 'Süren' }, { key: 'done', label: 'Çözülen' }, { key: 'all', label: 'Tümü' },
+    { key: 'open', label: 'Açık kayıtlar' }, { key: 'new', label: 'Atama bekleyen' }, { key: 'active', label: 'Süren' }, { key: 'done', label: 'Çözülen' }, { key: 'all', label: 'Tümü' },
   ];
   private qp = this.route.snapshot.queryParamMap;
-  filter = signal<F>(this.qp.get('musteri') ? 'all' : 'new');
-  tenant = signal(this.qp.get('musteri') ?? '');
+  filter = signal<F>(this.qp.get('durum') === 'new' ? 'new' : 'open');
+  tenant = signal(this.qp.get('firma') ?? this.qp.get('musteri') ?? '');
+  env = signal(this.qp.get('ortam') ?? '');
+  pri = signal(this.qp.get('oncelik') ?? '');
+  sort = signal<Sort>('pri');
+  envs = ENVS;
+  pris = ['P1', 'P2', 'P3', 'P4'];
+  sid = prdSid;
+  slaTone = slaTone;
+  groupOpts = [{ key: 'customer', label: 'Müşteri' }, { key: 'record', label: 'Kayıt adı' }];
   q = signal('');
   sel = signal<string | null>(this.qp.get('olay'));
   noteFor = signal<string | null>(null);
@@ -240,20 +259,40 @@ export class TriagePage {
   suggestion = (i: Incident) => i.ai_analysis.key_user_self_service[0] ?? i.ai_analysis.root_cause_summary;
 
   private match(i: Incident, f: F) {
+    if (f === 'open') return !this.done(i);
     if (f === 'new') return i.status === 'AI_TRIAGED';
     if (f === 'active') return i.status !== 'AI_TRIAGED' && !this.done(i);
     if (f === 'done') return this.done(i);
     return true;
   }
-  cnt(f: F) { return this.data.incidents().filter(i => !this.tenant() || i.tenant_id === this.tenant()).filter(i => this.match(i, f)).length; }
-  rows = computed(() => {
+  /** Durum dışındaki filtrelere uyan olaylar; sayaçlar bunlardan hesaplanır. Olaylar yalnızca canlı sistemden (PRD) toplanır */
+  private base = computed(() => {
     const q = this.q().trim().toLocaleLowerCase('tr');
-    return this.data.incidents()
-      .filter(i => !this.tenant() || i.tenant_id === this.tenant())
-      .filter(i => this.match(i, this.filter()))
-      .filter(i => !q || `${plainTitle(i)} ${i.tenant_name}`.toLocaleLowerCase('tr').includes(q))
-      .sort((a, b) => b.priority_score - a.priority_score);
+    return this.data.incidents().filter(i => (!this.tenant() || i.tenant_id === this.tenant()) && (!this.env() || this.env() === 'PRD')
+      && (!this.pri() || i.severity === this.pri())
+      && (!q || `${plainTitle(i)} ${i.tenant_name} ${i.incident_id} ${i.itsm_ticket} ${prdSid(i.tenant_id)}`.toLocaleLowerCase('tr').includes(q)));
   });
+  cnt(f: F) { return this.base().filter(i => this.match(i, f)).length; }
+  rows = computed(() => {
+    const by = this.sort();
+    return this.base().filter(i => this.match(i, this.filter())).sort((a, b) =>
+      Number(this.done(a)) - Number(this.done(b))
+      || (by === 'cnt' ? b.occurrence_count - a.occurrence_count : by === 'sla' ? 0 : a.severity.localeCompare(b.severity))
+      || a.sla_remaining_minutes - b.sla_remaining_minutes);
+  });
+  groups = computed(() => {
+    const by = this.group();
+    return groupRows(this.rows(), by === 'customer' ? (i: Incident) => this.short(i) : by === 'record' ? plainTitle : null);
+  });
+  onKpi(k: KpiKey) { this.q.set(''); this.pri.set(k === 'critical' ? 'P1' : ''); this.filter.set(k === 'unassigned' ? 'new' : 'open'); }
+
+  /* ---- Gruplama ---- */
+  group = signal('');
+  shut = signal<Set<string>>(new Set());
+  groupLabel = computed(() => this.groupOpts.find(o => o.key === this.group())?.label ?? '');
+  setGroup(k: string) { this.group.set(k); this.shut.set(new Set()); }
+  toggle(k: string) { this.shut.update(s => toggled(s, k)); }
+
   cur = computed(() => this.data.incidents().find(i => i.incident_id === this.sel()) ?? null);
 
   entries(o: Record<string, string>) { return Object.entries(o); }

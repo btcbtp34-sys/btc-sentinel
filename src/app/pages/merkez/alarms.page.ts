@@ -5,84 +5,96 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SentinelDataService } from '../../data/sentinel-data.service';
 import {
-  CATEGORY_LABEL, SolmanAlert, groupSolman, normalizeTime, parseManagedObject, ratingDotTone, solmanAi, solmanInsight, solmanSeverity, solmanTitle,
+  CATEGORY_LABEL, SolmanAlert, SolmanGroup, groupSolman, normalizeTime, parseManagedObject, ratingDotTone, solmanAi, solmanEnv, solmanInsight, solmanSeverity, solmanSid, solmanSla, solmanTitle,
 } from '../../data/solman';
+import { GroupByComponent } from '../../shared/group-by.component';
+import { groupRows, toggled } from '../../shared/grouping';
+import { KpisComponent } from '../../shared/kpis.component';
+import { fmtMin, slaTone } from '../../shared/format';
+import { ENVS } from '../../data/systems';
 import { DrawerComponent } from '../../shared/drawer.component';
 import { IconComponent } from '../../shared/icon.component';
 
-type StF = 'open' | 'ack' | 'closed' | 'all';
+type StF = 'open' | 'new' | 'ack' | 'closed' | 'all';
+type Sort = 'pri' | 'sla' | 'cnt';
 const ME = 'Deniz Koç';
 
 /**
  * Sistem alarmları: müşterilerin SolMan'lerinden e-postayla gelen alarmlar (tekilleştirilmiş, kök nedene göre gruplu).
- * Her kartta YZ önerisi, benzer geçmiş vaka ve hızlı işlemler (ata / not / kapat) var.
- * Karta basınca detay sağdaki panelde açılır (?alarm=ID); ayrı detay sayfası yok.
+ * Sık satırlı tablo; müşteri ya da kayıt adına göre gruplanabilir, sorumlu satırdan atanır.
+ * Satıra basınca YZ önerisi, geçmiş vakalar ve işlemler sağdaki panelde açılır (?alarm=ID).
  */
 @Component({
   selector: 'app-alarms',
   standalone: true,
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, KpisComponent, GroupByComponent],
   template: `
-    <div class="page">
-      <div class="fcards" role="group" aria-label="Filtre">
-        @for (f of filters; track f.key) {
-          <button class="fc" [attr.data-tone]="ftTone[f.key]" [class.on]="st() === f.key" (click)="st.set(f.key)" [attr.aria-pressed]="st() === f.key">
-            <span class="fc-l"><i></i>{{ f.label }}</span><span class="fc-n">{{ cnt(f.key) }}</span><span class="fc-go"></span>
-          </button>
-        }
-      </div>
+    <div class="page dense">
+      <ui-kpis [tenant]="tenant()" [env]="env()" (pick)="resetFilters()" />
       <section class="card">
-        <div class="toolbar">
-          <label class="search"><ui-icon name="search" [size]="16" /><input class="input" placeholder="Alarm ara…" aria-label="Alarm ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
-          <select class="select" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="setTenant($event)">
+        <div class="toolbar dt-bar">
+          <select class="select sm" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="setTenant($event)">
             <option value="">Tüm müşteriler</option>
             @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
           </select>
+          <select class="select sm" aria-label="Ortam" [ngModel]="env()" (ngModelChange)="env.set($event)">
+            <option value="">Tüm ortamlar</option>
+            @for (e of envs; track e) { <option [value]="e">{{ e }}</option> }
+          </select>
+          <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID, alarm ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
+          <select class="select sm" aria-label="Öncelik" [ngModel]="pri()" (ngModelChange)="pri.set($event)">
+            <option value="">Tüm öncelikler</option>
+            @for (p of pris; track p) { <option [value]="p">{{ p }} · {{ lvlLabel[p] }}</option> }
+          </select>
+          <select class="select sm" aria-label="Durum" [ngModel]="st()" (ngModelChange)="st.set($event)">
+            @for (f of filters; track f.key) { <option [value]="f.key">{{ f.label }} ({{ cnt(f.key) }})</option> }
+          </select>
+          <select class="select sm" aria-label="Sırala" [ngModel]="sort()" (ngModelChange)="sort.set($event)">
+            <option value="pri">Önceliğe göre</option><option value="sla">Kalan süreye göre</option><option value="cnt">Tekrar sayısına göre</option>
+          </select>
+          <span class="grow"></span>
+          <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" />
         </div>
-        <ul class="ilist">
-          @for (g of rows(); track g.root.id) {
-            @let a = g.root;
-            @let sv = sev(a);
-            @let ai = aiOf(a);
-            <li>
-              <div class="it rc" role="button" tabindex="0" [class.on]="sel() === a.id" (click)="openAlarm(a.id)" (keydown.enter)="openAlarm(a.id)">
-                <span class="lvl"><span [class]="'dot ' + lvlTone[sv]"></span>{{ lvlLabel[sv] }}</span>
-                <span class="body">
-                  <span class="ttl">{{ title(a) }}</span>
-                  <span class="sub">{{ insight(a) }}</span>
-                  <span class="meta">
-                    <span>{{ short(a) }}</span>
-                    @if (g.children.length) { <span>Kök neden · +{{ g.children.length }} bağlı alarm</span> }
-                    @if (a.incident_id) { <span>Olay açıldı</span> } @else { <span>{{ a.mail_count }} e-posta</span> }
-                    @if (a.notes?.length) { <span>{{ a.notes!.length }} not</span> }
-                  </span>
-
-                  @if (!a.closed) {
-                    <span class="rc-ai">
-                      <div class="sg">
-                        <span class="ic"><ui-icon name="sparkles" [size]="15" /></span>
-                        <span class="tx"><b>YZ ÖNERİSİ · %{{ ai.confidence }} GÜVEN</b><span>{{ ai.suggestion }}</span></span>
-                      </div>
-                      <div class="pc">
-                        <span class="ic"><ui-icon name="history" [size]="15" /></span>
-                        @if (ai.past.length) {
-                          <span class="tx"><b>{{ ai.past.length }} BENZER GEÇMİŞ VAKA · EN YAKINI %{{ ai.past[0].similarity }}</b><span>{{ ai.past[0].who }} {{ ai.past[0].took }}'da çözdü ({{ ai.past[0].when }})</span></span>
-                        } @else {
-                          <span class="tx"><b>BENZER VAKA YOK</b><span>Bu tür alarm ilk kez görülüyor.</span></span>
+        <div class="tbl-wrap">
+          <table class="dt">
+            <thead><tr><th>Öncelik</th><th>Kayıt / sorun</th><th>Müşteri / SID</th><th>Kaynak</th><th>Durum</th><th>Sorumlu</th><th>Tekrar</th><th>Kalan süre</th></tr></thead>
+            <tbody>
+              @for (g of groups(); track g.key) {
+                @if (g.key) {
+                  <tr class="grp" (click)="toggle(g.key)">
+                    <td colspan="8"><button type="button" [attr.aria-expanded]="!shut().has(g.key)"><ui-icon [name]="shut().has(g.key) ? 'chevronRight' : 'chevronDown'" [size]="16" /> <span class="gl">{{ groupLabel() }}:</span> <b>{{ g.key }}</b> <span class="gn">{{ g.rows.length }}</span></button></td>
+                  </tr>
+                }
+                @if (!shut().has(g.key)) {
+                  @for (r of g.rows; track r.root.id) {
+                    @let a = r.root;
+                    @let sv = sev(a);
+                    <tr class="rw" tabindex="0" [class.on]="sel() === a.id" [class.off]="a.closed" (click)="openAlarm(a.id)" (keydown.enter)="openAlarm(a.id)">
+                      <td><span class="lvl" [title]="lvlLabel[sv]"><span [class]="'dot ' + lvlTone[sv]"></span>{{ sv }}</span></td>
+                      <td><span class="t1">{{ title(a) }}</span><span class="t2 mono">{{ a.id }}{{ a.incident_id ? ' · ' + a.incident_id : '' }}</span></td>
+                      <td><span class="t0">{{ short(a) }}</span><span class="t2 mono">{{ sid(a) }} / {{ envOf(a) }}</span></td>
+                      <td>SolMan<span class="t2">{{ catLabel[a.category] }}</span></td>
+                      <td><span [class]="'tag sm ' + (a.closed ? 'green' : a.acknowledged_by ? 'blue' : 'amber')">{{ a.closed ? 'Kapandı' : a.acknowledged_by ? 'Atandı' : 'Yeni' }}</span></td>
+                      <td (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+                        @if (a.closed) { {{ a.acknowledged_by }} } @else {
+                          <label class="ow" [class.none]="!a.acknowledged_by">{{ a.acknowledged_by || 'Atanmadı' }} <ui-icon name="chevronDown" [size]="12" />
+                            <select [ngModel]="a.acknowledged_by ?? ''" (ngModelChange)="assign(a, $event)" aria-label="Uzman ata">
+                              <option value="" disabled>Uzman seçin</option>
+                              @for (c of basis(); track c.name) { <option [value]="c.name">{{ c.name }} ({{ c.active_tickets }}/{{ c.capacity }} iş)</option> }
+                            </select>
+                          </label>
                         }
-                      </div>
-                    </span>
+                      </td>
+                      <td>{{ a.mail_count }}@if (r.children.length) { <span class="faint"> · {{ r.children.length }} bağlı</span> }</td>
+                      <td>@if (a.closed) { <span class="faint">—</span> } @else { <span [class]="'tag sm ' + slaTone(slaOf(a))">{{ fmt(slaOf(a)) }}</span> }</td>
+                    </tr>
                   }
-
-                  <ng-container *ngTemplateOutlet="acts; context: { $implicit: a }" />
-                </span>
-                <span class="side">{{ a.last_mail }}</span>
-              </div>
-            </li>
-          } @empty {
-            <li class="empty-s">Bu filtrede alarm yok.</li>
-          }
-        </ul>
+                }
+              }
+              @if (!rows().length) { <tr><td colspan="8" class="empty-s">Bu filtrede alarm yok.</td></tr> }
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
 
@@ -224,15 +236,10 @@ const ME = 'Deniz Koç';
     </ui-drawer>
   `,
   styles: [`
-    .toolbar .search { width: 260px; }
-    .toolbar .select { min-width: 180px; }
-    .ilist .sub { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-    .tbl-wrap { border: 1px solid var(--line); border-radius: var(--r-md); }
-    @media (max-width: 760px) { .toolbar .search, .toolbar .select { flex: 1; width: auto; min-width: 0; } }
+    .dw-b .tbl-wrap { border: 1px solid var(--line); border-radius: var(--r-md); }
   `],
 })
 export class AlarmsPage {
-  ftTone: Record<string, string> = { open: 'red', ack: 'blue', closed: 'green', all: 'violet' };
   data = inject(SentinelDataService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -245,17 +252,28 @@ export class AlarmsPage {
   time = normalizeTime;
   dot = ratingDotTone;
   catLabel = CATEGORY_LABEL;
+  sid = solmanSid;
+  envOf = solmanEnv;
+  slaOf = (a: SolmanAlert) => solmanSla(a, this.data.incidents());
+  slaTone = slaTone;
+  fmt = fmtMin;
   moOf = (a: SolmanAlert) => parseManagedObject(a.managed_object, a.managed_object_type);
   moText(a: SolmanAlert) { const mo = this.moOf(a); return [mo.sid, mo.host].filter(Boolean).join(' · ') || a.managed_object; }
   lvlLabel: Record<string, string> = { P1: 'Acil', P2: 'Yüksek', P3: 'Orta', P4: 'Düşük' };
   lvlTone: Record<string, string> = { P1: 'red', P2: 'amber', P3: 'gray', P4: 'gray' };
 
   filters: { key: StF; label: string }[] = [
-    { key: 'open', label: 'Açık' }, { key: 'ack', label: 'Atanan' }, { key: 'closed', label: 'Kapanan' }, { key: 'all', label: 'Tümü' },
+    { key: 'open', label: 'Açık kayıtlar' }, { key: 'new', label: 'Yeni' }, { key: 'ack', label: 'Atandı' }, { key: 'closed', label: 'Kapandı' }, { key: 'all', label: 'Tümü' },
   ];
   private qp = this.route.snapshot.queryParamMap;
   st = signal<StF>('open');
-  tenant = signal(this.qp.get('musteri') ?? '');
+  tenant = signal(this.qp.get('firma') ?? this.qp.get('musteri') ?? '');
+  env = signal(this.qp.get('ortam') ?? '');
+  pri = signal('');
+  sort = signal<Sort>('pri');
+  envs = ENVS;
+  pris = ['P1', 'P2', 'P3', 'P4'];
+  groupOpts = [{ key: 'customer', label: 'Müşteri' }, { key: 'record', label: 'Kayıt adı' }];
   q = signal('');
   sel = signal<string | null>(this.qp.get('alarm'));
   noteFor = signal<string | null>(null);
@@ -269,12 +287,31 @@ export class AlarmsPage {
   /** Durum dışındaki filtrelere (müşteri, arama) uyan gruplar; sayaçlar bunlardan hesaplanır */
   private base = computed(() => {
     const q = this.q().trim().toLocaleLowerCase('tr');
-    const hit = (a: SolmanAlert) => [solmanTitle(a), a.name, a.managed_object, a.tenant_name].some(s => s.toLocaleLowerCase('tr').includes(q));
-    return this.allGroups().filter(g => (!this.tenant() || g.root.tenant_id === this.tenant()) && (!q || hit(g.root) || g.children.some(hit)));
+    const hit = (a: SolmanAlert) => [solmanTitle(a), a.name, a.managed_object, a.tenant_name, a.id, solmanSid(a)].some(s => s.toLocaleLowerCase('tr').includes(q));
+    return this.allGroups().filter(g => (!this.tenant() || g.root.tenant_id === this.tenant()) && (!this.env() || solmanEnv(g.root) === this.env())
+      && (!this.pri() || solmanSeverity(g.root) === this.pri()) && (!q || hit(g.root) || g.children.some(hit)));
   });
   private match = (a: SolmanAlert, f: StF) =>
-    f === 'all' ? true : f === 'closed' ? !!a.closed : f === 'ack' ? !a.closed && !!a.acknowledged_by : !a.closed && !a.acknowledged_by;
-  rows = computed(() => this.base().filter(g => this.match(g.root, this.st())));
+    f === 'all' ? true : f === 'open' ? !a.closed : f === 'closed' ? !!a.closed : f === 'ack' ? !a.closed && !!a.acknowledged_by : !a.closed && !a.acknowledged_by;
+  rows = computed(() => {
+    const by = this.sort();
+    return this.base().filter(g => this.match(g.root, this.st())).sort((x, y) =>
+      Number(!!x.root.closed) - Number(!!y.root.closed)
+      || (by === 'cnt' ? y.root.mail_count - x.root.mail_count : by === 'sla' ? 0 : solmanSeverity(x.root).localeCompare(solmanSeverity(y.root)))
+      || this.slaOf(x.root) - this.slaOf(y.root));
+  });
+  groups = computed(() => {
+    const by = this.group();
+    const key = by === 'customer' ? (g: SolmanGroup) => this.short(g.root) : by === 'record' ? (g: SolmanGroup) => solmanTitle(g.root) : null;
+    return groupRows(this.rows(), key);
+  });
+  resetFilters() { this.st.set('open'); this.pri.set(''); this.q.set(''); }
+  /* ---- Gruplama ---- */
+  group = signal('');
+  shut = signal<Set<string>>(new Set());
+  groupLabel = computed(() => this.groupOpts.find(o => o.key === this.group())?.label ?? '');
+  setGroup(k: string) { this.group.set(k); this.shut.set(new Set()); }
+  toggle(k: string) { this.shut.update(s => toggled(s, k)); }
   cnt(f: StF) { return this.base().filter(g => this.match(g.root, f)).length; }
 
   cur = computed(() => this.data.solman().find(a => a.id === this.sel()) ?? null);
@@ -290,7 +327,7 @@ export class AlarmsPage {
   }
   setTenant(id: string) {
     this.tenant.set(id);
-    this.router.navigate([], { queryParams: { musteri: id || null }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.router.navigate([], { queryParams: { firma: id || null, musteri: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   /** Bağlı bir alarm üzerinde işlem yapılırsa kök alarmla birlikte yapılır */

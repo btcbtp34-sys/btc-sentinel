@@ -623,3 +623,40 @@ body.dw-open { overflow: hidden; }
 .dw-facts .bad { background: var(--red-soft); } .dw-facts .bad b { color: var(--red-text); }
 .dw-links .lvl { flex-shrink: 0; }
 @media (max-width: 640px) { .dw-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* =========================================================
+   SIK TABLO (.dt): izleme, alarm ve triage listeleri
+   Sayfa üstten başlar, satırlar ince; satıra basınca sağ panel açılır.
+   ========================================================= */
+.page.dense { padding-top: 0; padding-bottom: 28px; }
+main:has(.page.dense) { padding-top: 4px; }
+.dt-bar { gap: 8px; padding: 12px 16px 10px; }
+.dt-bar .select.sm { height: 32px; max-width: 190px; padding-left: 13px; }
+.dt-bar .btn.sm { height: 32px; }
+.dt-bar .search .input { height: 32px; width: 200px; padding-left: 34px; }
+.dt-bar .grow { flex: 1 1 0; }
+.dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.dt th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 8px 14px; white-space: nowrap; background: #f5f8fe; border-block: 1px solid var(--line); }
+.dt td { padding: 7px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+.dt :is(th, td):first-child { padding-left: 20px; } .dt :is(th, td):last-child { padding-right: 20px; }
+.dt tbody tr:last-child td { border-bottom: 0; }
+.dt .rw { cursor: pointer; outline: none; transition: background .1s; }
+.dt .rw:hover { background: #f5f7fc; } .dt .rw:hover .t1 { color: var(--acc-text); }
+.dt .rw:focus-visible { box-shadow: inset 0 0 0 2px var(--acc-2); }
+.dt .rw.on { background: var(--acc-soft); box-shadow: inset 3px 0 0 var(--acc); }
+.dt .rw.off .t1, .dt .rw.off .t0 { color: var(--text-3); }
+.dt .t1 { display: block; font-weight: 600; white-space: normal; min-width: 200px; line-height: 1.3; } .dt .t0 { display: block; }
+.dt .t2 { display: block; font-size: 12px; color: var(--text-3); line-height: 1.35; } .dt .t2 .mono, .dt .t2.mono { font-size: 11.5px; }
+.dt .empty-s { display: table-cell; text-align: center; }
+.dt .grp { cursor: pointer; } .dt .grp td { padding: 0; background: #fafbfe; } .dt .grp:hover td { background: #f1f4fb; }
+.dt .grp button { display: flex; align-items: center; gap: 7px; width: 100%; padding: 9px 14px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.dt .gl { color: var(--text-3); } .dt .gn { min-width: 22px; height: 20px; padding: 0 7px; border-radius: var(--pill); background: var(--navy-soft); color: var(--navy); font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; }
+.dt tr.grp ~ .rw td:first-child { padding-left: 42px; }
+.ow { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; margin-left: -10px; border-radius: var(--pill); cursor: pointer; border: 1px solid transparent; }
+.ow:hover, .ow:focus-within { background: #fff; border-color: var(--line-2); } .ow ui-icon { color: var(--text-3); }
+.ow.none { color: var(--amber-text); font-weight: 600; }
+.ow select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.mt { display: inline-flex; align-items: center; gap: 8px; } .mt > span:first-child { min-width: 34px; }
+.mb { width: 56px; height: 6px; border-radius: var(--pill); background: #e3e8f1; overflow: hidden; }
+.mb i { display: block; height: 100%; border-radius: inherit; background: var(--c-teal); transition: width .4s; }
+.mb i[data-t=amber] { background: #e09a1b; } .mb i[data-t=red] { background: var(--red); }

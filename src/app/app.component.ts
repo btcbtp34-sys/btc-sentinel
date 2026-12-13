@@ -29,7 +29,7 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
         <nav class="tnav" [class.open]="menuOpen()">
           @if (canSee('home')) {
             <a class="nav" routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }" (click)="menuOpen.set(false)">
-              <ui-icon name="home" [size]="15" /><span>Başlangıç</span>
+              <ui-icon name="dashboard" [size]="15" /><span>Genel Bakış</span>
             </a>
           }
           @for (g of visibleGroups(); track g.title) {
@@ -214,11 +214,16 @@ export class AppComponent {
     for (const g of this.groups) for (const it of g.items) if (u.startsWith(it.path)) return it.label;
     return '';
   });
-  areaLabel = computed(() => ({ portal: 'Müşteri Portalı', merkez: 'Operasyon Merkezi', home: 'Başlangıç', login: '' })[this.area()]);
+  areaLabel = computed(() => ({ portal: 'Müşteri Portalı', merkez: 'Operasyon Merkezi', home: 'Genel Bakış', login: '' })[this.area()]);
 
   private groupArea: Record<string, string> = { 'Müşteri ekranları': 'portal', 'BTC ekibi ekranları': 'merkez' };
   canSee(area: string) { const s = this.data.session(); return !!s && ROLE_INFO[s.role].areas.includes(area); }
-  visibleGroups = computed(() => { this.data.session(); return this.groups.filter(g => this.canSee(this.groupArea[g.title])); });
+  /** Menüde tek "Genel Bakış" var: BTC ekibinde operasyon özeti, müşteride kendi portalı.
+   *  BTC ekibi müşteri portalına Canlı İzleme panelindeki "Müşteri gözüyle bak" ile geçer. */
+  visibleGroups = computed(() => {
+    this.data.session();
+    return this.groups.filter(g => this.canSee(this.groupArea[g.title]) && !(this.groupArea[g.title] === 'portal' && this.canSee('home')));
+  });
   roleLabel = computed(() => { const s = this.data.session(); return s ? ROLE_INFO[s.role].label : ''; });
   logout() {
     this.meOpen.set(false);

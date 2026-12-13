@@ -18,7 +18,7 @@ Uygulama `/giris` ekranıyla açılır. Rol seçilip giriş yapılır (e-posta v
 | Rol | Gördüğü ekranlar | Müşteri seçimi |
 |---|---|---|
 | Müşteri kullanıcısı | Müşteri Portalı | Girişte şirket seçilir, sonra sabittir |
-| BTC Operasyon | Başlangıç, Operasyon, Müşteri Portalı | Portalda üst bardan müşteri değiştirilir |
+| BTC Operasyon | Genel Bakış, Canlı İzleme, Sistem Alarmları, Triage, Yönetim | Müşteri portalına Canlı İzleme panelindeki **Müşteri gözüyle bak** ile geçilir |
 | Müşteri IT / Basis | Agent Konsolu, Müşteri Portalı | Girişte şirket seçilir, sonra sabittir |
 
 Yetkisi olmayan sayfaya girilirse rolün ana sayfasına yönlendirilir. Rol değiştirmek için sağ üstteki kullanıcı menüsünden **Çıkış yap / rol değiştir**.
@@ -27,12 +27,13 @@ Yetkisi olmayan sayfaya girilirse rolün ana sayfasına yönlendirilir. Rol değ
 
 | Alan | Rota | İçerik |
 |---|---|---|
-| Başlangıç | `/` | Akış (SAP → Agent → Core → Portal), ekranların kimin için olduğu |
+| Genel Bakış | `/` | BTC ekibinin tek özet ekranı: özet kutuları, sunucu yükü, süresi yaklaşan kayıtlar, müşteri sağlığı, genel ticketlar, ekip yükü |
 | Müşteri Portalı | `/portal/genel-bakis` | Sistem durumu, KPI'lar, 7 günlük hata eğilimi, modül dağılımı, en çok hata veren T-kodlar |
 | | `/portal/olaylar` | Olay listesi + sağdan açılan detay (Özet / Mesajlar / Geçmiş / Teknik) |
 | | `/portal/asistan` | AI asistan (canlı veri sorgusu + çözüm rehberi, grafik/tablo cevapları) |
-| Operasyon Merkezi | `/merkez/izleme` | Agent sağlığı, SAP ping, yerel kuyruk, alarmlar, 24 saatlik hacim |
-| | `/merkez/triage` | AI analizi, benzer geçmiş vakalar, danışman önerisi ve atama, kapatma |
+| Operasyon Merkezi | `/merkez/izleme` | Her SAP sistemi (PRD/QAS/DEV) bir satır: agent, SAP, CPU, bellek, disk, bekleyen kayıt. Müşteri/ortam gruplama, kart görünümü, sağ panel |
+| | `/merkez/alarmlar` | Sistem alarmları tablosu: müşteri ve kayıt adına göre gruplama, satırdan atama, sağ panel |
+| | `/merkez/triage` | Olay tablosu: aynı gruplama ve filtreler; sağ panelde AI analizi, benzer vakalar, atama, kapatma |
 | | `/merkez/yonetim` | Müşteriler ve ekipler, uyarı kuralları, bilgi bankası (RAG), tekilleştirme kuralları |
 | Müşteri Sunucusu | `/agent` | Agent yerel konsolu: topoloji, yerel kuyruk gönderimi, bağlantı testleri, canlı log |
 

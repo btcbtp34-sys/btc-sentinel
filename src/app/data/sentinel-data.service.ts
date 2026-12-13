@@ -3,6 +3,7 @@ import { ALERTS, CANNED_ANSWERS, DEDUP_RULES, IGNORE_RULES, RAG_DOCS } from './m
 import { INCIDENTS } from './mock-incidents';
 import { CONSULTANTS, TENANTS } from './mock-tenants';
 import { SOLMAN_ALERTS, SolmanAlert } from './solman';
+import { SYSTEMS, systemRows } from './systems';
 import { Alert, ChatMessage, Incident, IncidentStatus, Tenant } from './models';
 
 /** Prototip rolleri */
@@ -30,6 +31,15 @@ export class SentinelDataService {
   readonly ignoreRules = signal(IGNORE_RULES);
   /** Müşteri SolMan'lerinden gelen e-posta alarmları (tekilleştirilmiş) */
   readonly solman = signal(SOLMAN_ALERTS);
+
+  /** SAP sistemleri ve anlık ölçümleri */
+  readonly systems = signal(SYSTEMS);
+  readonly systemRows = computed(() => systemRows(this.systems(), this.tenants()));
+  /** Prototip: yeni ölçüm gelmiş gibi CPU ve belleği birkaç puan oynatır */
+  refreshTelemetry() {
+    const j = (v: number) => Math.max(3, Math.min(99, v + Math.round(Math.random() * 8 - 4)));
+    this.systems.update(l => l.map(s => ({ ...s, cpu: j(s.cpu), mem: j(s.mem) })));
+  }
 
   /** Müşteri portalında oturum açmış kiracı (Tenant Isolation simülasyonu) */
   readonly currentTenantId = signal(this.loadSession()?.tenantId ?? 'TNT-1001');

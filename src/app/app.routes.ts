@@ -5,7 +5,7 @@ import { authGuard, guestGuard } from './data/auth.guard';
 export const routes: Routes = [
   { path: 'giris', canActivate: [guestGuard], loadComponent: () => import('./pages/login.page').then(m => m.LoginPage), title: 'Giriş · BTC Sentinel' },
 
-  { path: '', canActivate: [authGuard], data: { area: 'home' }, loadComponent: () => import('./pages/home.page').then(m => m.HomePage), title: 'Başlangıç · BTC Sentinel' },
+  { path: '', canActivate: [authGuard], data: { area: 'home' }, loadComponent: () => import('./pages/home.page').then(m => m.HomePage), title: 'Genel Bakış · BTC Sentinel' },
 
   // Müşteri Portalı (BTC Sentinel Portal)
   { path: 'portal', redirectTo: 'portal/genel-bakis', pathMatch: 'full' },

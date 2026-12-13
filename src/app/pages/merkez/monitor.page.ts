@@ -6,6 +6,10 @@ import { Incident, Tenant } from '../../data/models';
 import { plainTitle, tenantHealth } from '../../data/plain';
 import { SolmanGroup, groupSolman, solmanSeverity, solmanTitle } from '../../data/solman';
 import { SentinelDataService } from '../../data/sentinel-data.service';
+import { GroupByComponent } from '../../shared/group-by.component';
+import { groupRows, toggled } from '../../shared/grouping';
+import { KpisComponent } from '../../shared/kpis.component';
+import { ENVS, SystemRow, metricTone } from '../../data/systems';
 import { ChartComponent } from '../../shared/chart.component';
 import { DrawerComponent } from '../../shared/drawer.component';
 import { CH, axis, chartOpts, fmtMin, statusInfo } from '../../shared/format';
@@ -21,79 +25,123 @@ const SEV_TONE: Record<string, string> = { P1: 'red', P2: 'amber', P3: 'gray', P
 const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikmeli', OFFLINE: 'Bağlantı yok' };
 
 /**
- * Canlı izleme: müşteri kartları. Her kartta en öncelikli sistem alarmı ve olay, hızlı işlemler
- * (Basis'e haber ver / not ekle / agent alarmlarını üstlen). Karta basınca detay sağ panelde açılır (?musteri=ID).
+ * Canlı izleme: her SAP sistemi (PRD / QAS / DEV) bir satır. İstenirse müşteri kartları görünümüne geçilir
+ * (öncelikli alarm ve olay, hızlı işlemler). Satıra ya da karta basınca müşteri detayı sağ panelde açılır (?musteri=ID).
  */
 @Component({
   selector: 'app-monitor',
   standalone: true,
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, ChartComponent],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, ChartComponent, KpisComponent, GroupByComponent],
   template: `
-    <div class="page">
-      <div class="fcards" role="group" aria-label="Filtre">
-        @for (f of filters; track f.key) {
-          <button class="fc" [attr.data-tone]="ftTone[f.key]" [class.on]="filter() === f.key" (click)="filter.set(f.key)" [attr.aria-pressed]="filter() === f.key">
-            <span class="fc-l"><i></i>{{ f.label }}</span><span class="fc-n">{{ cnt(f.key) }}</span><span class="fc-go"></span>
-          </button>
-        }
-      </div>
+    <div class="page dense">
+      <ui-kpis [tenant]="tenant()" [env]="env()" (pick)="resetFilters()" />
       <section class="card">
-        <div class="toolbar">
-          <label class="search"><ui-icon name="search" [size]="16" /><input class="input" placeholder="Müşteri ara…" aria-label="Müşteri ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
-        </div>
-        <ul class="ilist">
-          @for (t of rows(); track t.tenant_id) {
-            @let h = health(t);
-            @let a = t.agent_health;
-            @let sa = sysAlarms(t.tenant_id);
-            @let ic = incsOf(t.tenant_id);
-            <li>
-              <div class="it rc" role="button" tabindex="0" [class.on]="sel() === t.tenant_id" (click)="openT(t.tenant_id)" (keydown.enter)="openT(t.tenant_id)">
-                <span class="lvl"><span [class]="'dot ' + lvTone[h.level]"></span>{{ lvWord[h.level] }}</span>
-                <span class="body">
-                  <span class="ttl">{{ t.short_name }}</span>
-                  <span class="sub">{{ h.title }} · {{ h.detail }}</span>
-                  <span class="meta">
-                    <span>Agent: {{ agentWord[a.status] }}</span>
-                    <span>SAP {{ a.sap_latency_ms === null || a.sap_rfc_ping === 'FAIL' ? 'yanıt yok' : a.sap_latency_ms + ' ms' }}</span>
-                    <span>{{ a.sqlite_spool_count }} bekleyen kayıt</span>
-                    @if (notesOf(t.tenant_id).length) { <span>{{ notesOf(t.tenant_id).length }} not</span> }
-                  </span>
-
-                  <span class="rc-ai">
-                    @if (sa[0]; as g) {
-                      <div class="pr">
-                        <span class="ic"><ui-icon name="siren" [size]="15" /></span>
-                        <span class="tx"><b>ÖNCELİKLİ SİSTEM ALARMI · {{ up(sevWord[smSev(g.root)]) }}{{ sa.length > 1 ? ' · +' + (sa.length - 1) + ' DAHA' : '' }}</b><span>{{ smTitle(g.root) }}{{ g.children.length ? ' (' + g.children.length + ' bağlı alarm)' : '' }}</span></span>
-                      </div>
-                    } @else {
-                      <div class="pr calm">
-                        <span class="ic"><ui-icon name="checkCircle" [size]="15" /></span>
-                        <span class="tx"><b>SİSTEM ALARMI YOK</b><span>SolMan'den açık alarm gelmedi.</span></span>
-                      </div>
-                    }
-                    @if (ic[0]; as i) {
-                      <div class="po">
-                        <span class="ic"><ui-icon name="ticket" [size]="15" /></span>
-                        <span class="tx"><b>ÖNCELİKLİ OLAY · {{ up(sevWord[i.severity]) }}{{ ic.length > 1 ? ' · +' + (ic.length - 1) + ' DAHA' : '' }}</b><span>{{ title(i) }} · {{ fmt(i.sla_remaining_minutes) }} kaldı</span></span>
-                      </div>
-                    } @else {
-                      <div class="pr calm">
-                        <span class="ic"><ui-icon name="checkCircle" [size]="15" /></span>
-                        <span class="tx"><b>AÇIK OLAY YOK</b><span>Bekleyen iş yok.</span></span>
-                      </div>
-                    }
-                  </span>
-
-                  <ng-container *ngTemplateOutlet="acts; context: { $implicit: t }" />
-                </span>
-                <span class="side" [class.t-red]="a.status === 'OFFLINE'">{{ age(a.heartbeat_age_sec) }} önce</span>
-              </div>
-            </li>
-          } @empty {
-            <li class="empty-s">Bu filtrede müşteri yok.</li>
+        <div class="toolbar dt-bar">
+          <select class="select sm" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="tenant.set($event)">
+            <option value="">Tüm müşteriler</option>
+            @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
+          </select>
+          <select class="select sm" aria-label="Ortam" [ngModel]="env()" (ngModelChange)="env.set($event)">
+            <option value="">Tüm ortamlar</option>
+            @for (e of envs; track e) { <option [value]="e">{{ e }}</option> }
+          </select>
+          <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
+          <select class="select sm" aria-label="Durum" [ngModel]="filter()" (ngModelChange)="filter.set($event)">
+            @for (f of filters; track f.key) { <option [value]="f.key">{{ f.label }} ({{ cnt(f.key) }})</option> }
+          </select>
+          <select class="select sm" aria-label="Görünüm" [ngModel]="view()" (ngModelChange)="view.set($event)"><option value="table">Tablo</option><option value="cards">Kart</option></select>
+          <button class="btn sm" type="button" (click)="refresh()"><ui-icon name="refresh" [size]="13" /> Ölçümleri yenile</button>
+          @if (view() === 'table') {
+            <span class="grow"></span>
+            <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" />
           }
-        </ul>
+        </div>
+        @if (view() === 'table') {
+          <div class="tbl-wrap">
+          <table class="dt">
+            <thead><tr><th>Müşteri / SID</th><th>Ortam</th><th>Agent</th><th>SAP</th><th>Genel durum</th><th>CPU</th><th>Bellek</th><th>Disk</th><th>Bekleyen kayıt</th></tr></thead>
+            <tbody>
+              @for (g of groups(); track g.key) {
+                @if (g.key) {
+                  <tr class="grp" (click)="toggle(g.key)">
+                    <td colspan="9"><button type="button" [attr.aria-expanded]="!shut().has(g.key)"><ui-icon [name]="shut().has(g.key) ? 'chevronRight' : 'chevronDown'" [size]="16" /> <span class="gl">{{ groupLabel() }}:</span> <b>{{ g.key }}</b> <span class="gn">{{ g.rows.length }}</span></button></td>
+                  </tr>
+                }
+                @if (!shut().has(g.key)) {
+                  @for (r of g.rows; track r.tenant_id + r.sid) {
+                    <tr class="rw" tabindex="0" [class.on]="sel() === r.tenant_id" (click)="openT(r.tenant_id)" (keydown.enter)="openT(r.tenant_id)">
+                      <td><span class="t1">{{ r.tenant.short_name }}</span><span class="t2"><span class="mono">{{ r.sid }}</span> · {{ r.product }}</span></td>
+                      <td><span class="tag sm outline">{{ r.env }}</span></td>
+                      <td><span [class]="'tag sm ' + agentTone[r.agent]">{{ agentWord[r.agent] }}</span></td>
+                      <td><span [class]="'tag sm ' + sapTone[r.sap]">{{ sapWord[r.sap] }}</span></td>
+                      <td><span class="lvl"><span [class]="'dot ' + lvTone[r.level]"></span>{{ lvWord[r.level] }}</span></td>
+                      @for (m of [r.cpu, r.mem, r.disk]; track $index) {
+                        <td><span class="mt"><span>%{{ m }}</span><span class="mb"><i [style.width.%]="m" [attr.data-t]="mTone(m)"></i></span></span></td>
+                      }
+                      <td>{{ r.backlog }}</td>
+                    </tr>
+                  }
+                }
+              }
+              @if (!rows().length) { <tr><td colspan="9" class="empty-s">Bu filtrede sistem yok.</td></tr> }
+            </tbody>
+          </table>
+          </div>
+        } @else {
+          <ul class="ilist">
+            @for (t of cardTenants(); track t.tenant_id) {
+              @let h = health(t);
+              @let a = t.agent_health;
+              @let sa = sysAlarms(t.tenant_id);
+              @let ic = incsOf(t.tenant_id);
+              <li>
+                <div class="it rc" role="button" tabindex="0" [class.on]="sel() === t.tenant_id" (click)="openT(t.tenant_id)" (keydown.enter)="openT(t.tenant_id)">
+                  <span class="lvl"><span [class]="'dot ' + lvTone[h.level]"></span>{{ lvWord[h.level] }}</span>
+                  <span class="body">
+                    <span class="ttl">{{ t.short_name }}</span>
+                    <span class="sub">{{ h.title }} · {{ h.detail }}</span>
+                    <span class="meta">
+                      <span>Agent: {{ agentWord[a.status] }}</span>
+                      <span>SAP {{ a.sap_latency_ms === null || a.sap_rfc_ping === 'FAIL' ? 'yanıt yok' : a.sap_latency_ms + ' ms' }}</span>
+                      <span>{{ a.sqlite_spool_count }} bekleyen kayıt</span>
+                      @if (notesOf(t.tenant_id).length) { <span>{{ notesOf(t.tenant_id).length }} not</span> }
+                    </span>
+
+                    <span class="rc-ai">
+                      @if (sa[0]; as g) {
+                        <div class="pr">
+                          <span class="ic"><ui-icon name="siren" [size]="15" /></span>
+                          <span class="tx"><b>ÖNCELİKLİ SİSTEM ALARMI · {{ up(sevWord[smSev(g.root)]) }}{{ sa.length > 1 ? ' · +' + (sa.length - 1) + ' DAHA' : '' }}</b><span>{{ smTitle(g.root) }}{{ g.children.length ? ' (' + g.children.length + ' bağlı alarm)' : '' }}</span></span>
+                        </div>
+                      } @else {
+                        <div class="pr calm">
+                          <span class="ic"><ui-icon name="checkCircle" [size]="15" /></span>
+                          <span class="tx"><b>SİSTEM ALARMI YOK</b><span>SolMan'den açık alarm gelmedi.</span></span>
+                        </div>
+                      }
+                      @if (ic[0]; as i) {
+                        <div class="po">
+                          <span class="ic"><ui-icon name="ticket" [size]="15" /></span>
+                          <span class="tx"><b>ÖNCELİKLİ OLAY · {{ up(sevWord[i.severity]) }}{{ ic.length > 1 ? ' · +' + (ic.length - 1) + ' DAHA' : '' }}</b><span>{{ title(i) }} · {{ fmt(i.sla_remaining_minutes) }} kaldı</span></span>
+                        </div>
+                      } @else {
+                        <div class="pr calm">
+                          <span class="ic"><ui-icon name="checkCircle" [size]="15" /></span>
+                          <span class="tx"><b>AÇIK OLAY YOK</b><span>Bekleyen iş yok.</span></span>
+                        </div>
+                      }
+                    </span>
+
+                    <ng-container *ngTemplateOutlet="acts; context: { $implicit: t }" />
+                  </span>
+                  <span class="side" [class.t-red]="a.status === 'OFFLINE'">{{ age(a.heartbeat_age_sec) }} önce</span>
+                </div>
+              </li>
+            } @empty {
+              <li class="empty-s">Bu filtrede müşteri yok.</li>
+            }
+          </ul>
+        }
       </section>
     </div>
 
@@ -133,7 +181,7 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
           <h2>{{ t.company_name }}</h2>
           <p><b>{{ h.title }}.</b> {{ h.detail }}</p>
         </header>
-        <div class="dw-acts"><ng-container *ngTemplateOutlet="acts; context: { $implicit: t }" /></div>
+        <div class="dw-acts"><ng-container *ngTemplateOutlet="acts; context: { $implicit: t }" /><button class="pbtn portal" type="button" (click)="viewPortal(t)"><ui-icon name="eye" [size]="14" /> Müşteri gözüyle bak</button></div>
 
         <div class="dw-b">
           <div class="dw-facts">
@@ -142,6 +190,19 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
             <div [class.bad]="a.sqlite_spool_count >= 250"><span>Bekleyen kayıt</span><b>{{ a.sqlite_spool_count }}</b></div>
             <div [class.bad]="a.silence_alert"><span>Son veri</span><b>{{ a.last_data_flow }}</b></div>
           </div>
+
+          <section class="dw-sec">
+            <h4><ui-icon name="server" [size]="15" /> SAP sistemleri</h4>
+            <ul class="sysl">
+              @for (r of systemsOf(t.tenant_id); track r.sid) {
+                <li><span [class]="'dot ' + lvTone[r.level]"></span><b class="mono">{{ r.sid }}</b><span class="tag sm outline">{{ r.env }}</span><span class="grow"></span>
+                  <span class="sm-m" [attr.data-t]="mTone(r.cpu)">CPU <b>%{{ r.cpu }}</b></span>
+                  <span class="sm-m" [attr.data-t]="mTone(r.mem)">Bellek <b>%{{ r.mem }}</b></span>
+                  <span class="sm-m" [attr.data-t]="mTone(r.disk)">Disk <b>%{{ r.disk }}</b></span>
+                </li>
+              }
+            </ul>
+          </section>
 
           <section class="dw-sec">
             <h4><ui-icon name="zap" [size]="15" /> Öncelikli işler <span class="grow"></span><span class="small muted">{{ sysAlarms(t.tenant_id).length }} alarm · {{ incsOf(t.tenant_id).length }} olay</span></h4>
@@ -210,17 +271,20 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
     </ui-drawer>
   `,
   styles: [`
-    .toolbar .search { width: 260px; }
+    .portal { margin-left: auto; }
+    .dw-acts .rc-acts { margin-top: 0; }
+    .sysl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .sysl li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; background: var(--surface-2); font-size: 12.5px; }
+    .sm-m { color: var(--text-3); white-space: nowrap; } .sm-m b { color: var(--text); font-weight: 600; }
+    .sm-m[data-t=amber] b { color: var(--amber-text); } .sm-m[data-t=red] b { color: var(--red-text); }
     .ilist .sub { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
     .side.t-red { color: var(--red-text); }
     .arow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: #fff; font-size: 13.5px; }
     .arow .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .arow.done { opacity: .6; }
-    @media (max-width: 760px) { .toolbar .search { flex: 1; width: auto; min-width: 0; } }
   `],
 })
 export class MonitorPage {
-  ftTone: Record<string, string> = { all: 'blue', crit: 'red', warn: 'amber', ok: 'green' };
   data = inject(SentinelDataService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -228,10 +292,19 @@ export class MonitorPage {
   tick = signal(0);
 
   filters: { key: F; label: string }[] = [
-    { key: 'all', label: 'Tümü' }, { key: 'crit', label: 'Kritik' }, { key: 'warn', label: 'Uyarı' }, { key: 'ok', label: 'Sorunsuz' },
+    { key: 'all', label: 'Tüm durumlar' }, { key: 'crit', label: 'Kritik' }, { key: 'warn', label: 'Uyarı' }, { key: 'ok', label: 'Sorunsuz' },
   ];
   filter = signal<F>('all');
   q = signal('');
+  tenant = signal(this.route.snapshot.queryParamMap.get('firma') ?? '');
+  env = signal(this.route.snapshot.queryParamMap.get('ortam') ?? '');
+  view = signal<'table' | 'cards'>('table');
+  envs = ENVS;
+  groupOpts = [{ key: 'customer', label: 'Müşteri' }, { key: 'env', label: 'Ortam' }];
+  agentTone: Record<string, string> = { ONLINE: 'green', WARNING: 'amber', OFFLINE: 'red' };
+  sapTone: Record<string, string> = { up: 'green', down: 'red', unknown: 'gray' };
+  sapWord: Record<string, string> = { up: 'Çalışıyor', down: 'Yanıt yok', unknown: 'Bilinmiyor' };
+  mTone = metricTone;
   sel = signal<string | null>(this.route.snapshot.queryParamMap.get('musteri'));
   noteFor = signal<string | null>(null);
   draft = '';
@@ -256,16 +329,36 @@ export class MonitorPage {
   alTone = (l: string) => ({ critical: 'red', warning: 'amber' } as Record<string, string>)[l] ?? 'gray';
   alWord = (l: string) => ({ critical: 'Acil', warning: 'Yüksek' } as Record<string, string>)[l] ?? 'Düşük';
 
-  cnt(f: F) { return this.data.tenants().filter(t => f === 'all' || tenantHealth(t).level === f).length; }
+  private base = computed(() => {
+    const q = this.q().trim().toLocaleLowerCase('tr');
+    return this.data.systemRows().filter(r => (!this.tenant() || r.tenant_id === this.tenant()) && (!this.env() || r.env === this.env())
+      && (!q || `${r.tenant.short_name} ${r.tenant.company_name} ${r.sid} ${r.product} ${r.tenant_id}`.toLocaleLowerCase('tr').includes(q)));
+  });
+  cnt(f: F) { return this.base().filter(r => f === 'all' || r.level === f).length; }
   rows = computed(() => {
     const o: Record<string, number> = { crit: 0, warn: 1, ok: 2 };
-    const q = this.q().trim().toLocaleLowerCase('tr');
     const f = this.filter();
-    return this.data.tenants()
-      .filter(t => f === 'all' || tenantHealth(t).level === f)
-      .filter(t => !q || `${t.short_name} ${t.company_name} ${t.sap_system_id} ${t.tenant_id}`.toLocaleLowerCase('tr').includes(q))
-      .sort((a, b) => o[tenantHealth(a).level] - o[tenantHealth(b).level] || b.agent_health.heartbeat_age_sec - a.agent_health.heartbeat_age_sec);
+    return this.base().filter(r => f === 'all' || r.level === f)
+      .sort((a, b) => o[a.level] - o[b.level] || ENVS.indexOf(a.env) - ENVS.indexOf(b.env) || b.backlog - a.backlog);
   });
+  groups = computed(() => {
+    const by = this.group();
+    return groupRows(this.rows(), by === 'customer' ? (r: SystemRow) => r.tenant.short_name : by === 'env' ? (r: SystemRow) => r.env : null);
+  });
+  /** Kart görünümü: filtreye uyan sistemi olan müşteriler */
+  cardTenants = computed(() => [...new Map(this.rows().map(r => [r.tenant_id, r.tenant] as const)).values()]);
+  systemsOf(id: string) { return this.data.systemRows().filter(r => r.tenant_id === id); }
+  resetFilters() { this.filter.set('all'); this.q.set(''); }
+  refresh() { this.data.refreshTelemetry(); this.data.notify('Ölçümler yenilendi.', 'info', 'Yenilendi'); }
+  viewPortal(t: Tenant) { this.data.currentTenantId.set(t.tenant_id); this.router.navigateByUrl('/portal/genel-bakis'); }
+
+  /* ---- Gruplama ---- */
+  group = signal('');
+  shut = signal<Set<string>>(new Set());
+  groupLabel = computed(() => this.groupOpts.find(o => o.key === this.group())?.label ?? '');
+  setGroup(k: string) { this.group.set(k); this.shut.set(new Set()); }
+  toggle(k: string) { this.shut.update(s => toggled(s, k)); }
+
   cur = computed(() => this.data.tenants().find(t => t.tenant_id === this.sel()) ?? null);
 
   /** Müşterinin açık sistem alarmı grupları (en acili başta) */

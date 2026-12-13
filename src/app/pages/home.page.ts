@@ -2,108 +2,78 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { IconComponent } from '../shared/icon.component';
-import { BandComponent } from '../shared/band.component';
+import { KpisComponent } from '../shared/kpis.component';
 import { CountComponent } from '../shared/count.component';
 import { ChartComponent } from '../shared/chart.component';
-import { RingsComponent } from '../shared/rings.component';
 import { SentinelDataService } from '../data/sentinel-data.service';
 import { plainTitle, tenantHealth } from '../data/plain';
-import { openCriticalRoots, solmanSeverity, solmanTitle } from '../data/solman';
-import { axis, chartOpts } from '../shared/format';
+import { solmanEnv, solmanSeverity, solmanSla, solmanTitle } from '../data/solman';
+import { ENVS, SystemRow } from '../data/systems';
+import { axis, chartOpts, fmtMin, slaTone } from '../shared/format';
 import { GeneralTicket, GtItem, buildGeneralTickets } from '../data/general-tickets';
 
-interface Attn { kind: 'olay' | 'alarm' | 'baglanti'; sev: string; title: string; sub: string; link: any[]; }
+interface Due { id: string; sev: string; title: string; tenant: string; owner: string; min: number; link: string; q: Record<string, string>; }
 
+/**
+ * Genel Bakış: BTC ekibinin tek özet ekranı (eski Başlangıç ve Genel Bakış birleşti).
+ * Özet kutuları, sunucu yükü, süresi yaklaşan kayıtlar, müşteri sağlığı, genel ticketlar, ekip yükü.
+ */
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [FormsModule, BandComponent, RouterLink, IconComponent, CountComponent, ChartComponent, RingsComponent],
+  imports: [FormsModule, KpisComponent, RouterLink, IconComponent, CountComponent, ChartComponent],
   template: `
     <div class="page">
-      <ui-band [tone]="tone()" [live]="greeting()" [title]="headline()" [text]="subline()">
-        <div band-side class="kstrip">
-          <a class="ks" routerLink="/merkez/triage">
-            <span class="ks-l">Atama bekleyen</span>
-            <span class="ks-v"><ui-count [value]="waiting().length" /><small>olay</small></span>
-            <span class="ks-f"><i [attr.data-s]="waiting().length ? 'warn' : 'ok'"></i>{{ waiting().length ? 'Danışman atanmadı' : 'Hepsi atandı' }}</span>
-          </a>
-          <a class="ks" routerLink="/merkez/alarmlar">
-            <span class="ks-l">Acil sistem alarmı</span>
-            <span class="ks-v"><ui-count [value]="roots().length" /></span>
-            <span class="ks-f"><i [attr.data-s]="roots().length ? 'bad' : 'ok'"></i>{{ roots().length ? 'Kimse üstlenmedi' : 'Açık alarm yok' }}</span>
-          </a>
-        </div>
-      </ui-band>
+      <header class="hd-row">
+        <div class="hi"><h1>{{ greeting() }}</h1><p>{{ headline() }}</p></div>
+        <select class="select" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="tenant.set($event)">
+          <option value="">Tüm müşteriler</option>
+          @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
+        </select>
+        <select class="select" aria-label="Ortam" [ngModel]="env()" (ngModelChange)="env.set($event)">
+          <option value="">Tüm ortamlar</option>
+          @for (e of envs; track e) { <option [value]="e">{{ e }}</option> }
+        </select>
+      </header>
+
+      <ui-kpis class="big" [tenant]="tenant()" [env]="env()" />
 
       <div class="duo">
-        <!-- Dikkat isteyenler -->
+        <!-- Sunucu yükü -->
         <section class="card">
-          <div class="card-h"><h3>Şu an dikkat isteyenler</h3><span class="cnt">{{ totalAttn() }}</span></div>
-          @if (attention().length) {
-            <ul class="att">
-              @for (a of attention(); track $index) {
-                <li [style.animation-delay.ms]="$index * 50">
-                  <a [routerLink]="a.link">
-                    <span class="sev" [attr.data-s]="a.sev"><ui-icon [name]="a.kind === 'olay' ? 'alert' : a.kind === 'alarm' ? 'siren' : 'zap'" [size]="16" /></span>
-                    <span class="ab"><b>{{ a.title }}</b><small>{{ a.sub }}</small></span>
-                    <span class="tag" [attr.data-s]="a.sev">{{ a.kind === 'olay' ? 'Olay' : a.kind === 'alarm' ? 'Alarm' : 'Bağlantı' }}</span>
-                    <ui-icon class="go" name="chevronRight" [size]="16" />
-                  </a>
-                </li>
-              }
-            </ul>
-          } @else {
-            <div class="calm"><ui-icon name="check" [size]="20" /> Bekleyen bir iş yok. Her şey kontrol altında.</div>
-          }
+          <div class="card-h"><h3>Sunucu yükü</h3><span class="muted">Son 24 saat · {{ rows().length }} sistemin ortalaması · örnek veri</span></div>
+          <div class="chart-b"><ui-chart type="line" [data]="load()" [options]="loadOpts" height="308px" /></div>
         </section>
 
-        <!-- Genel sağlık: iç içe halkalar -->
+        <!-- Süresi en yakın kayıtlar -->
         <section class="card">
-          <div class="card-h"><h3>Genel sağlık</h3><span class="muted">Tüm müşteriler</span></div>
-          <div class="rings-b"><ui-rings [rings]="rings()" centerLabel="zamanında çözüm" /></div>
+          <div class="card-h"><h3>Süresi dolmak üzere</h3><span class="muted">Olay ve alarmlar</span></div>
+          <ul class="due">
+            @for (x of due(); track x.id) {
+              <li><a [routerLink]="x.link" [queryParams]="x.q">
+                <span class="lvl"><span [class]="'dot ' + sevTone[x.sev]"></span>{{ x.sev }}</span>
+                <span class="ab"><b>{{ x.title }}</b><small>{{ x.tenant }} · {{ x.owner || 'Atanmadı' }}</small></span>
+                <span [class]="'tag ' + slaTone(x.min)">{{ fmt(x.min) }}</span>
+              </a></li>
+            } @empty { <li class="calm"><ui-icon name="check" [size]="20" /> Bekleyen kayıt yok.</li> }
+          </ul>
         </section>
       </div>
 
-      <div class="trio">
-        <!-- Müşteri sağlığı -->
-        <section class="card">
-          <div class="card-h"><h3>Müşteriler</h3><a class="more" routerLink="/merkez/izleme">Canlı izleme <ui-icon name="arrowRight" [size]="13" /></a></div>
-          <ul class="tn">
-            @for (t of tenants(); track t.id) {
-              <li>
-                <a [routerLink]="['/merkez/izleme', t.id]">
-                  <span class="hd" [attr.data-l]="t.level"></span>
-                  <span class="ab"><b>{{ t.name }}</b><small>{{ t.state }}</small></span>
-                  <span class="oc" [class.zero]="!t.open">{{ t.open }} <small>açık</small></span>
-                </a>
-              </li>
-            }
-          </ul>
-        </section>
-
-        <!-- Ekip yükü -->
-        <section class="card">
-          <div class="card-h"><h3>Ekip yükü</h3><span class="muted">En yoğun 5 / {{ data.consultants().length }} danışman</span></div>
-          <ul class="team">
-            @for (c of team(); track c.name) {
-              <li>
-                <span class="av" [attr.data-l]="c.tone">{{ initials(c.name) }}</span>
-                <span class="ab"><b>{{ c.name }}</b><small>{{ c.role }}</small></span>
-                <span class="load"><span class="bar"><i [attr.data-l]="c.tone" [style.width.%]="c.pct"></i></span><small>{{ c.active }}/{{ c.capacity }}</small></span>
-              </li>
-            }
-          </ul>
-        </section>
-
-        <!-- Haftalık trend -->
-        <section class="card">
-          <div class="card-h">
-            <h3>Son 7 gün</h3>
-            <span class="tot"><b><ui-count [value]="weekRaw()" /></b> kayıt → <b><ui-count [value]="weekUnique()" /></b> olay</span>
-          </div>
-          <div class="chart-b"><ui-chart type="bar" [data]="trend()" [options]="trendOpts" height="236px" /></div>
-        </section>
-      </div>
+      <!-- Müşteri sağlık matrisi -->
+      <section class="card mx-c">
+        <div class="card-h"><h3>Müşteri sağlığı</h3><span class="muted">Ayrıntı için müşteriye basın</span><a class="more" routerLink="/merkez/izleme">Canlı izleme <ui-icon name="arrowRight" [size]="13" /></a></div>
+        <div class="mx">
+          @for (c of matrix(); track c.id) {
+            <a class="mxc" [attr.data-l]="c.level" routerLink="/merkez/izleme" [queryParams]="{ musteri: c.id }">
+              <span class="mxt"><span class="lvl"><span [class]="'dot ' + lvTone[c.level]"></span>{{ lvWord[c.level] }}</span><small>{{ c.open }} açık kayıt</small></span>
+              <b>{{ c.name }}</b>
+              <small class="mxs">{{ c.state }}</small>
+              <span class="mxe">@for (r of c.systems; track r.sid) { <span class="tag sm outline" [title]="r.sid + ': ' + lvWord[r.level]">{{ r.env }} <span [class]="'dot ' + lvTone[r.level]"></span></span> }</span>
+            </a>
+          } @empty { <p class="muted">Bu filtrede müşteri yok.</p> }
+        </div>
+      </section>
 
       <!-- Genel ticketlar: aynı kök nedenden etkilenen kayıtlar tek çatı altında -->
       <section class="card gts">
@@ -169,18 +139,51 @@ interface Attn { kind: 'olay' | 'alarm' | 'baglanti'; sev: string; title: string
           }
         </ul>
       </section>
+
+      <div class="duo even">
+        <!-- Ekip yükü -->
+        <section class="card">
+          <div class="card-h"><h3>Ekip yükü</h3><span class="muted">En yoğun 5 / {{ data.consultants().length }} danışman</span></div>
+          <ul class="team">
+            @for (c of team(); track c.name) {
+              <li>
+                <span class="av" [attr.data-l]="c.tone">{{ initials(c.name) }}</span>
+                <span class="ab"><b>{{ c.name }}</b><small>{{ c.role }}</small></span>
+                <span class="load"><span class="bar"><i [attr.data-l]="c.tone" [style.width.%]="c.pct"></i></span><small>{{ c.active }}/{{ c.capacity }}</small></span>
+              </li>
+            }
+          </ul>
+        </section>
+
+        <!-- Haftalık trend -->
+        <section class="card">
+          <div class="card-h">
+            <h3>Son 7 gün</h3>
+            <span class="tot"><b><ui-count [value]="weekRaw()" /></b> kayıt → <b><ui-count [value]="weekUnique()" /></b> olay</span>
+          </div>
+          <div class="chart-b"><ui-chart type="bar" [data]="trend()" [options]="trendOpts" height="300px" /></div>
+        </section>
+      </div>
     </div>
   `,
   styles: [`
-    .b-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-self: center; }
+    .hd-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 2px 16px; }
+    .hi { flex: 1; min-width: 260px; } .hi h1 { font-family: var(--display); font-size: 23px; font-weight: 700; letter-spacing: -.02em; } .hi p { color: var(--text-2); margin-top: 2px; }
+    .duo { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 18px; }
+    .duo.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: 980px) { .duo, .duo.even { grid-template-columns: minmax(0, 1fr); } }
+    .due li + li { border-top: 1px solid var(--line); } .due li a { border-radius: 12px; }
+    .due .tag { height: 24px; } .due .lvl { min-width: 52px; }
 
-    .duo { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; }
-    .trio { margin-top: 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-    @media (max-width: 1280px) { .trio { grid-template-columns: 1fr 1fr; } .trio > :last-child { grid-column: 1 / -1; } }
-    .duo > .card { display: flex; flex-direction: column; }
-    .rings-b { flex: 1; display: flex; align-items: center; justify-content: center; padding: 4px 24px 24px; }
-    .rings-b ui-rings { gap: 40px; }
-    @media (max-width: 980px) { .duo, .trio { grid-template-columns: 1fr; } .b-kpis { grid-template-columns: 1fr 1fr 1fr; } }
+    .mx-c { margin-top: 18px; }
+    .mx { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 12px; padding: 14px 20px 20px; }
+    .mxc { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: #fff; color: inherit; transition: border-color .15s, box-shadow .15s; }
+    .mxc[data-l=crit] { background: linear-gradient(160deg, var(--red-soft), #fff 46%); } .mxc[data-l=warn] { background: linear-gradient(160deg, var(--amber-soft), #fff 46%); }
+    .mxc:hover { border-color: var(--acc-2); box-shadow: 0 12px 24px -18px rgba(11,31,75,.5); }
+    .mxc b { font-size: 15px; font-weight: 600; margin-top: 6px; } .mxc small { font-size: 12.5px; color: var(--text-3); }
+    .mxc[data-l=crit] .lvl, .mxc[data-l=warn] .lvl { background: #fff; }
+    .mxt { display: flex; align-items: center; justify-content: space-between; }
+    .mxe { display: flex; gap: 6px; margin-top: 8px; }
     .card-h { display: flex; align-items: center; gap: 10px; }
     .card-h h3 { flex: 1; }
     .cnt { min-width: 26px; height: 26px; padding: 0 8px; border-radius: var(--pill); display: inline-grid; place-items: center; font-size: 12.5px; font-weight: 700; background: var(--c-peach-soft); color: var(--c-peach-text); }
@@ -191,26 +194,10 @@ interface Attn { kind: 'olay' | 'alarm' | 'baglanti'; sev: string; title: string
     ul { list-style: none; margin: 0; padding: 6px 10px 12px; }
     li a, .team li { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 16px; color: inherit; text-decoration: none; transition: background .15s; }
     li a:hover { background: #f3f6fc; }
-    .att li { animation: rise .35s both; }
     .ab { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     .ab b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ab small { font-size: 12.5px; color: var(--text-3, #6b7280); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .go { color: #9aa6bd; }
-
-    .sev { width: 38px; height: 38px; flex: none; border-radius: 13px; display: grid; place-items: center; background: var(--c-blue-soft); color: var(--c-blue-text); }
-    .sev[data-s=P1] { background: var(--red-soft); color: var(--red-text); }
-    .sev[data-s=P2] { background: var(--amber-soft); color: var(--amber-text); }
-    .tag { font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: var(--pill); background: #eef1f7; color: #55627a; }
-    .tag[data-s=P1] { background: var(--red-soft); color: var(--red-text); }
-    .tag[data-s=P2] { background: var(--amber-soft); color: var(--amber-text); }
     .calm { display: flex; align-items: center; gap: 10px; margin: 8px 20px 20px; padding: 16px; border-radius: 16px; background: var(--green-soft); color: var(--green-text); font-weight: 500; }
-
-    .hd { width: 12px; height: 12px; flex: none; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); }
-    .hd[data-l=warn] { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-soft); }
-    .hd[data-l=crit] { background: var(--red); box-shadow: 0 0 0 4px var(--red-soft); }
-    .oc { font-family: var(--display); font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
-    .oc small { font-family: inherit; font-size: 12px; font-weight: 500; color: var(--text-3, #6b7280); }
-    .oc.zero { color: #a3adc2; }
 
     .av { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; background: var(--navy-soft); color: var(--text); }
     .av[data-l=amber] { background: var(--amber-soft); color: var(--amber-text); }
@@ -264,7 +251,7 @@ interface Attn { kind: 'olay' | 'alarm' | 'baglanti'; sev: string; title: string
     .gta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
     @media (max-width: 900px) { .gtc, .prog { display: none; } }
     @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-    @media (prefers-reduced-motion: reduce) { .att li { animation: none; } .gk, .bar i { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
   `],
 })
 export class HomePage {
@@ -275,7 +262,8 @@ export class HomePage {
   sevTone: Record<string, string> = { P1: 'red', P2: 'amber', P3: 'gray', P4: 'gray' };
   kinds = [{ key: 'alarm', label: 'alarm', icon: 'siren' }, { key: 'olay', label: 'olay', icon: 'ticket' }, { key: 'agent', label: 'agent', icon: 'activity' }] as const;
   kindIcon: Record<string, string> = { alarm: 'siren', olay: 'ticket', agent: 'activity' };
-  gts = computed(() => buildGeneralTickets(this.data.tenants(), this.data.solman(), this.data.incidents(), this.data.alerts()));
+  gts = computed(() => buildGeneralTickets(this.data.tenants(), this.data.solman(), this.data.incidents(), this.data.alerts())
+    .filter(g => !this.tenant() || g.tenantId === this.tenant()));
   openGts = computed(() => this.gts().filter(g => !this.allDone(g)).length);
   expanded = signal<Set<string>>(new Set());
   basis = computed(() => this.data.consultants().filter(c => c.modules.includes('BASIS')));
@@ -312,44 +300,70 @@ export class HomePage {
     this.data.notify(`${g.id} ve bağlı tüm kayıtlar kapatıldı.`, 'success', 'Kapatıldı');
   }
 
-  private open = computed(() => this.data.incidents().filter(i => i.status !== 'RESOLVED' && i.status !== 'CLOSED'));
-  waiting = computed(() => this.data.incidents().filter(i => i.status === 'AI_TRIAGED'));
-  roots = computed(() => openCriticalRoots(this.data.solman()));
-  sla = computed(() => {
-    const ts = this.data.tenants();
-    return Math.round(ts.reduce((n, t) => n + t.kpi_summary.sla_compliance_pct, 0) / ts.length * 10) / 10;
-  });
+  /* ---- Filtre ve özet ---- */
+  envs = ENVS;
+  tenant = signal('');
+  env = signal('');
+  lvTone: Record<string, string> = { ok: 'green', warn: 'amber', crit: 'red' };
+  lvWord: Record<string, string> = { ok: 'Sorunsuz', warn: 'Uyarı', crit: 'Kritik' };
+  slaTone = slaTone;
+  fmt = fmtMin;
 
-  tenants = computed(() => this.data.tenants().map(t => {
-    const h = tenantHealth(t);
-    return { id: t.tenant_id, name: t.company_name, level: h.level, state: h.title,
-      open: this.open().filter(i => i.tenant_id === t.tenant_id).length };
-  }).sort((a, b) => ({ crit: 0, warn: 1, ok: 2 }[a.level] - { crit: 0, warn: 1, ok: 2 }[b.level])));
+  rows = computed(() => this.data.systemRows().filter(r => (!this.tenant() || r.tenant_id === this.tenant()) && (!this.env() || r.env === this.env())));
+  private tenants = computed(() => this.data.tenants().filter(t => !this.tenant() || t.tenant_id === this.tenant()));
+  /** Açık olaylar (yalnızca canlı sistemden gelir) ve açık kök alarmlar */
+  private incs = computed(() => this.data.incidents().filter(i => (!this.tenant() || i.tenant_id === this.tenant()) && (!this.env() || this.env() === 'PRD')
+    && i.status !== 'RESOLVED' && i.status !== 'CLOSED'));
+  private alarms = computed(() => this.data.solman().filter(a => !a.parent_id && !a.closed
+    && (!this.tenant() || a.tenant_id === this.tenant()) && (!this.env() || solmanEnv(a) === this.env())));
 
-  attention = computed<Attn[]>(() => {
-    const conn: Attn[] = [], alarm: Attn[] = [], olay: Attn[] = [];
-    for (const t of this.tenants().filter(t => t.level === 'crit'))
-      conn.push({ kind: 'baglanti', sev: 'P1', title: `${t.name}: ${t.state}`, sub: 'Bağlantı sağlığı', link: ['/merkez/izleme', t.id] });
-    for (const g of this.roots())
-      alarm.push({ kind: 'alarm', sev: solmanSeverity(g.root), title: solmanTitle(g.root), sub: `${g.root.tenant_name} · SolMan alarmı`, link: ['/merkez/alarmlar', g.root.id] });
-    for (const i of [...this.waiting()].sort((a, b) => a.severity.localeCompare(b.severity)))
-      olay.push({ kind: 'olay', sev: i.severity, title: plainTitle(i), sub: `${i.tenant_name} · danışman atanmadı`, link: ['/merkez/triage', i.incident_id] });
-    // Her türden en önemli ikisi: liste tek türle dolmasın
-    return [...olay.slice(0, 2), ...conn.slice(0, 2), ...alarm.slice(0, 2)].sort((a, b) => a.sev.localeCompare(b.sev));
-  });
-
-  totalAttn = computed(() => this.tenants().filter(t => t.level === 'crit').length + this.roots().length + this.waiting().length);
-
-  rings = computed(() => {
-    const ts = this.tenants();
-    const cs = this.data.consultants();
-    const used = cs.reduce((n, c) => n + c.active_tickets, 0), cap = cs.reduce((n, c) => n + c.capacity, 0);
-    const ok = ts.filter(t => t.level === 'ok').length;
+  /** Süresi en yakın 5 kayıt; olaya bağlı alarm ayrıca gösterilmez */
+  due = computed<Due[]>(() => {
+    const name = (id: string) => this.data.tenantById(id)?.short_name ?? id;
+    const incs = this.incs(), ids = new Set(incs.map(i => i.incident_id));
     return [
-      { label: 'Zamanında çözüm', value: this.sla(), color: '#1f3fa8', note: 'Hedef %97' },
-      { label: 'Bağlantısı sağlıklı müşteri', value: ts.length ? ok / ts.length * 100 : 0, color: '#7fa2ff', note: `${ok} / ${ts.length} müşteri` },
-      { label: 'Ekip doluluğu', value: cap ? used / cap * 100 : 0, color: '#c3d2ff', note: `${used} / ${cap} iş` },
-    ];
+      ...incs.map(i => ({ id: i.incident_id, sev: i.severity, title: plainTitle(i), tenant: name(i.tenant_id), owner: i.status === 'AI_TRIAGED' ? '' : i.assigned_consultant.name,
+        min: i.sla_remaining_minutes, link: '/merkez/triage', q: { olay: i.incident_id } as Record<string, string> })),
+      ...this.alarms().filter(a => !a.incident_id || !ids.has(a.incident_id)).map(a => ({ id: a.id, sev: solmanSeverity(a), title: solmanTitle(a), tenant: name(a.tenant_id), owner: a.acknowledged_by ?? '',
+        min: solmanSla(a, incs), link: '/merkez/alarmlar', q: { alarm: a.id } as Record<string, string> })),
+    ].sort((a, b) => a.min - b.min).slice(0, 5);
+  });
+
+  /** Müşteri kartı, seçili ortamdaki en kötü sistemin durumunu gösterir */
+  matrix = computed(() => {
+    const o: Record<string, number> = { crit: 0, warn: 1, ok: 2 };
+    return this.tenants().flatMap(t => {
+      const systems = this.rows().filter(r => r.tenant_id === t.tenant_id);
+      if (!systems.length) return [];
+      const worst = [...systems].sort((a, b) => o[a.level] - o[b.level])[0];
+      const h = tenantHealth(t);
+      const state = worst.level === 'ok' ? 'Her şey yolunda' : worst.env === 'PRD' && h.level !== 'ok' ? h.title : `${worst.sid} kaynak sınırında`;
+      return [{ id: t.tenant_id, name: t.short_name, level: worst.level, state, systems,
+        open: this.incs().filter(i => i.tenant_id === t.tenant_id).length + this.alarms().filter(a => a.tenant_id === t.tenant_id).length }];
+    }).sort((a, b) => o[a.level] - o[b.level] || b.open - a.open);
+  });
+
+  /** Prototip eğrisi: anlık ortalamaya biten, mesai saatinde yükselen 24 saatlik yük */
+  load = computed(() => {
+    const rows = this.rows();
+    const avg = (f: (r: SystemRow) => number) => rows.length ? rows.reduce((n, r) => n + f(r), 0) / rows.length : 0;
+    const now = new Date().getHours();
+    const hours = Array.from({ length: 25 }, (_, i) => (now + i) % 24);
+    const wave = (h: number, amp: number) => amp * Math.exp(-((h - 13) ** 2) / 22) + (h === 2 ? amp * .7 : 0) + Math.sin(h * 2.3) * amp * .1;
+    const line = (v: number, amp: number) => hours.map(h => Math.round(Math.max(2, Math.min(99, v + wave(h, amp) - wave(now, amp)))));
+    const ds = (label: string, data: number[], c: string) => ({ label, data, borderColor: c, backgroundColor: c, borderWidth: 2, tension: .35, pointRadius: 0, pointHoverRadius: 5 });
+    return {
+      labels: hours.map(h => `${String(h).padStart(2, '0')}:00`),
+      datasets: [ds('CPU', line(avg(r => r.cpu), 24), '#2f5bd3'), ds('Bellek', line(avg(r => r.mem), 10), '#0f8a84')],
+    };
+  });
+  loadOpts = chartOpts({
+    interaction: { mode: 'index', intersect: false },
+    scales: {
+      y: { ...axis(), min: 0, max: 100, ticks: { ...axis().ticks, stepSize: 25, callback: (v: number) => '%' + v } },
+      x: { ...axis(undefined, false), ticks: { ...axis().ticks, maxTicksLimit: 9, maxRotation: 0 } },
+    },
+    plugins: { legend: { labels: { ...chartOpts().plugins.legend.labels, boxWidth: 7, boxHeight: 7 } }, tooltip: { ...chartOpts().plugins.tooltip, callbacks: { label: (c: any) => ` ${c.dataset.label}: %${c.parsed.y}` } } },
   });
 
   team = computed(() => this.data.consultants()
@@ -360,8 +374,6 @@ export class HomePage {
     .sort((a, b) => b.pct - a.pct)
     .slice(0, 5));
 
-  tone = computed(() => this.tenants().some(t => t.level === 'crit') || this.roots().length ? 'amber' : 'green');
-
   greeting = computed(() => {
     const h = new Date().getHours();
     const g = h < 6 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : 'İyi akşamlar';
@@ -370,23 +382,14 @@ export class HomePage {
   });
 
   headline = computed(() => {
-    const total = this.tenants().length;
-    const bad = this.tenants().filter(t => t.level !== 'ok').length;
-    if (!bad && !this.roots().length && !this.waiting().length) return `${total} müşterinin SAP'si sorunsuz çalışıyor`;
-    const parts = this.totalAttn();
-    return `${total} müşteri izleniyor, ${parts} konu sizi bekliyor`;
-  });
-
-  subline = computed(() => {
-    const ts = this.data.tenants();
-    const raw = ts.reduce((n, t) => n + t.kpi_summary.raw_logs_24h, 0);
-    const uniq = ts.reduce((n, t) => n + t.kpi_summary.deduplicated_incidents_24h, 0);
-    const f = (n: number) => n.toLocaleString('tr-TR');
-    return `Son 24 saatte ${f(raw)} SAP kaydı geldi; tekrarlar birleşti ve ${f(uniq)} gerçek olay kaldı.`;
+    const bad = this.matrix().filter(c => c.level === 'crit').length;
+    const wait = this.incs().filter(i => i.status === 'AI_TRIAGED').length;
+    const parts = [bad ? `${bad} müşteride kritik durum var` : '', wait ? `${wait} olay atama bekliyor` : ''].filter(Boolean);
+    return parts.length ? parts.join(', ') + '.' : 'Bekleyen kritik bir iş yok.';
   });
 
   private days = computed(() => {
-    const ts = this.data.tenants();
+    const ts = this.tenants();
     return ts[0].trend_7d.map((p, i) => ({
       day: p.day,
       raw: ts.reduce((n, t) => n + (t.trend_7d[i]?.raw ?? 0), 0),
