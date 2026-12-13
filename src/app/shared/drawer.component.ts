@@ -22,7 +22,7 @@ import { IconComponent } from './icon.component';
   styles: [`
     .scrim { position: fixed; inset: 0; z-index: 150; background: rgba(11, 31, 75, .26); backdrop-filter: blur(2px); animation: fade .2s ease both; }
     .dw { position: fixed; z-index: 151; top: 12px; right: 12px; bottom: 12px; width: min(640px, calc(100vw - 24px)); overflow-y: auto; overscroll-behavior: contain;
-      background: #fff; border-radius: 28px; box-shadow: 0 30px 80px -20px rgba(11, 31, 75, .45), 0 0 0 1px rgba(11, 31, 75, .06); animation: slide .32s cubic-bezier(.2, .8, .2, 1) both; }
+      background: var(--surface); border-radius: 28px; box-shadow: 0 30px 80px -20px rgba(11, 31, 75, .45), 0 0 0 1px rgba(11, 31, 75, .06); animation: slide .32s cubic-bezier(.2, .8, .2, 1) both; }
     .x { position: absolute; top: 12px; right: 12px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
       background: rgba(255, 255, 255, .14); color: #fff; transition: background .15s; }
     .x:hover { background: rgba(255, 255, 255, .28); }

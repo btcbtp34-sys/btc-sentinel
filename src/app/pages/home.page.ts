@@ -36,7 +36,7 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
         </select>
       </header>
 
-      <ui-kpis class="big" [tenant]="tenant()" [env]="env()" />
+      <ui-kpis [tenant]="tenant()" [env]="env()" />
 
       <div class="duo">
         <!-- Sunucu yükü -->
@@ -64,7 +64,7 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
       <section class="card mx-c">
         <div class="card-h"><h3>Müşteri sağlığı</h3><span class="muted">Ayrıntı için müşteriye basın</span><a class="more" routerLink="/merkez/izleme">Canlı izleme <ui-icon name="arrowRight" [size]="13" /></a></div>
         <div class="mx">
-          @for (c of matrix(); track c.id) {
+          @for (c of shown(); track c.id) {
             <a class="mxc" [attr.data-l]="c.level" routerLink="/merkez/izleme" [queryParams]="{ musteri: c.id }">
               <span class="mxt"><span class="lvl"><span [class]="'dot ' + lvTone[c.level]"></span>{{ lvWord[c.level] }}</span><small>{{ c.open }} açık kayıt</small></span>
               <b>{{ c.name }}</b>
@@ -73,6 +73,7 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
             </a>
           } @empty { <p class="muted">Bu filtrede müşteri yok.</p> }
         </div>
+        @if (matrix().length > LIMIT) { <div class="mx-m"><button class="btn sm" type="button" (click)="allCust.set(!allCust())">{{ allCust() ? 'Daha az göster' : 'Tüm müşterileri göster (' + matrix().length + ')' }}</button></div> }
       </section>
 
       <!-- Genel ticketlar: aynı kök nedenden etkilenen kayıtlar tek çatı altında -->
@@ -176,12 +177,14 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
     .due .tag { height: 24px; } .due .lvl { min-width: 52px; }
 
     .mx-c { margin-top: 18px; }
-    .mx { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 12px; padding: 14px 20px 20px; }
-    .mxc { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: #fff; color: inherit; transition: border-color .15s, box-shadow .15s; }
-    .mxc[data-l=crit] { background: linear-gradient(160deg, var(--red-soft), #fff 46%); } .mxc[data-l=warn] { background: linear-gradient(160deg, var(--amber-soft), #fff 46%); }
+    .mx { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 12px; padding: 14px 20px 20px; }
+    .mxc { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: inherit; transition: border-color .15s, box-shadow .15s; }
+    .mxc[data-l=crit] { background: linear-gradient(160deg, var(--red-soft), var(--surface) 46%); } .mxc[data-l=warn] { background: linear-gradient(160deg, var(--amber-soft), var(--surface) 46%); }
     .mxc:hover { border-color: var(--acc-2); box-shadow: 0 12px 24px -18px rgba(11,31,75,.5); }
     .mxc b { font-size: 15px; font-weight: 600; margin-top: 6px; } .mxc small { font-size: 12.5px; color: var(--text-3); }
-    .mxc[data-l=crit] .lvl, .mxc[data-l=warn] .lvl { background: #fff; }
+    .mxc[data-l=crit] .lvl, .mxc[data-l=warn] .lvl { background: var(--surface); }
+    .mx-m { display: flex; justify-content: center; padding: 0 0 18px; margin-top: -4px; }
+    .mxc b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mxt { display: flex; align-items: center; justify-content: space-between; }
     .mxe { display: flex; gap: 6px; margin-top: 8px; }
     .card-h { display: flex; align-items: center; gap: 10px; }
@@ -193,7 +196,7 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
 
     ul { list-style: none; margin: 0; padding: 6px 10px 12px; }
     li a, .team li { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 16px; color: inherit; text-decoration: none; transition: background .15s; }
-    li a:hover { background: #f3f6fc; }
+    li a:hover { background: var(--tint); }
     .ab { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     .ab b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ab small { font-size: 12.5px; color: var(--text-3, #6b7280); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -204,7 +207,7 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
     .av[data-l=red] { background: var(--red-soft); color: var(--red-text); }
     .load { display: flex; align-items: center; gap: 10px; width: 42%; }
     .load small { font-size: 12px; color: var(--text-3, #6b7280); font-variant-numeric: tabular-nums; min-width: 30px; text-align: right; }
-    .bar { flex: 1; height: 8px; border-radius: var(--pill); background: #edf1f8; overflow: hidden; }
+    .bar { flex: 1; height: 8px; border-radius: var(--pill); background: var(--track); overflow: hidden; }
     .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8fa8f0, var(--acc)); transition: width .6s; }
     .bar i[data-l=amber] { background: linear-gradient(90deg, #fcd34d, #f59e0b); }
     .bar i[data-l=red] { background: linear-gradient(90deg, #fca5a5, #ef4444); }
@@ -217,35 +220,35 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
     .gts { margin-top: 18px; }
     .gts .card-h .muted { font-size: 12.5px; }
     .gtl { list-style: none; margin: 0; padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
-    .gtl > li { --sv: var(--line-2); position: relative; border: 1px solid var(--line); border-radius: 18px; background: #fff; overflow: hidden; transition: box-shadow .15s, border-color .15s; }
+    .gtl > li { --sv: var(--line-2); position: relative; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); overflow: hidden; transition: box-shadow .15s, border-color .15s; }
     .gtl > li::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--sv); }
     .gtl > li[data-sev=P1] { --sv: var(--red); } .gtl > li[data-sev=P2] { --sv: var(--amber); }
     .gtl > li.closed { --sv: var(--green); }
-    .gtl > li.open { border-color: #c9d3ea; box-shadow: 0 12px 28px -18px rgba(11,31,75,.35); }
+    .gtl > li.open { border-color: var(--line-2); box-shadow: 0 12px 28px -18px rgba(11,31,75,.35); }
     .gth { width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 18px 14px 22px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-    .gth:hover { background: #f8faff; }
+    .gth:hover { background: var(--tint); }
     .gth > .lvl { width: 86px; flex-shrink: 0; }
     .gtt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     .gtt b { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .gts-m { font-size: 12px; color: var(--text-3); }
     .gtc { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .kc { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: var(--pill); font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
-    .kc[data-k=alarm] { background: #fff1ee; color: #9a2f1f; } .kc[data-k=olay] { background: var(--acc-soft); color: var(--acc-text); } .kc[data-k=agent] { background: var(--c-violet-soft); color: var(--c-violet-text); }
+    .kc[data-k=alarm] { background: var(--red-soft); color: var(--red-text); } .kc[data-k=olay] { background: var(--acc-soft); color: var(--acc-text); } .kc[data-k=agent] { background: var(--c-violet-soft); color: var(--c-violet-text); }
     .prog { width: 70px; height: 6px; border-radius: 99px; background: var(--gray-soft); overflow: hidden; flex-shrink: 0; }
     .prog i { display: block; height: 100%; background: var(--green); border-radius: 99px; transition: width .4s; }
     .chev { color: var(--text-3); transition: transform .2s; flex-shrink: 0; }
     li.open .chev { transform: rotate(180deg); }
     .gtb { padding: 4px 18px 16px 22px; animation: rise .25s ease both; }
-    .cause { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(120deg, #eef2ff, #f4efff); color: #2b2f6b; font-size: 13.5px; line-height: 1.5; }
+    .cause { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; background: var(--ai-bg); color: var(--ai-text); font-size: 13.5px; line-height: 1.5; }
     .cause ui-icon { color: var(--c-violet); margin-top: 2px; flex-shrink: 0; }
     .gti { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     .gti a { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 12px; background: var(--surface-2); color: inherit; text-decoration: none; }
-    .gti a:hover { background: #eef2fb; }
+    .gti a:hover { background: var(--tint); }
     .gti .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .it-t { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .gti li.done .it-t { color: var(--text-3); text-decoration: line-through; }
-    .ki { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; background: #fff; }
-    .ki[data-k=alarm] { color: var(--red); } .ki[data-k=olay] { color: var(--acc); } .ki[data-k=agent] { color: var(--c-violet); }
+    .ki { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; background: var(--surface); }
+    .ki[data-k=alarm] { color: var(--red); } .ki[data-k=olay] { color: var(--acc-text); } .ki[data-k=agent] { color: var(--c-violet); }
     .st { font-size: 12px; font-weight: 600; color: var(--red-text); }
     .gti li.done .st { color: var(--green-text); }
     .gta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
@@ -288,14 +291,14 @@ export class HomePage {
     this.data.notify(`${g.id} ve bağlı ${g.items.length} kayıt ${who} kişisine atandı.`, 'success', 'Atandı');
   }
   informAll(g: GeneralTicket) {
-    this.data.noteTenant(g.tenantId, 'Deniz Koç', `${g.id} için müşteriye toplu bilgi verildi: ${g.title}.`);
+    this.data.noteTenant(g.tenantId, 'Hasan Koçak', `${g.id} için müşteriye toplu bilgi verildi: ${g.title}.`);
     this.data.notify(`${g.tenantName} Basis ekibine tek e-posta gönderildi (${g.items.length} kayıt).`, 'info', 'Gönderildi');
   }
   closeAll(g: GeneralTicket) {
     for (const x of g.items.filter(i => !i.done)) {
-      if (x.kind === 'alarm' && x.root) this.data.closeSolman(x.id, 'Deniz Koç');
+      if (x.kind === 'alarm' && x.root) this.data.closeSolman(x.id, 'Hasan Koçak');
       if (x.kind === 'olay') this.data.setStatus(x.id, 'RESOLVED', 'Çözüldü', 'Operasyon', `Genel ticket ${g.id} ile birlikte kapatıldı.`);
-      if (x.kind === 'agent') this.data.acknowledgeAlert(x.id, 'Deniz Koç');
+      if (x.kind === 'agent') this.data.acknowledgeAlert(x.id, 'Hasan Koçak');
     }
     this.data.notify(`${g.id} ve bağlı tüm kayıtlar kapatıldı.`, 'success', 'Kapatıldı');
   }
@@ -342,6 +345,11 @@ export class HomePage {
         open: this.incs().filter(i => i.tenant_id === t.tenant_id).length + this.alarms().filter(a => a.tenant_id === t.tenant_id).length }];
     }).sort((a, b) => o[a.level] - o[b.level] || b.open - a.open);
   });
+
+  /** En sorunlu müşteriler önde; kalanı düğmeyle açılır */
+  readonly LIMIT = 21;
+  allCust = signal(false);
+  shown = computed(() => this.allCust() ? this.matrix() : this.matrix().slice(0, this.LIMIT));
 
   /** Prototip eğrisi: anlık ortalamaya biten, mesai saatinde yükselen 24 saatlik yük */
   load = computed(() => {

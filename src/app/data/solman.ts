@@ -1,4 +1,5 @@
 import { Incident, Severity } from './models';
+import { SCALE_DEFS, SCALE_SOLMAN } from './mock-scale';
 import { Env, prdSid } from './systems';
 
 /* =========================================================================
@@ -44,6 +45,11 @@ export interface SolmanAlert {
   /** Sistem ortamı (boşsa canlı sistem) ve sunucu alarmlarında sistem kodu */
   env?: Env;
   sid?: string;
+  /** Alarmı üreten araç (boşsa SolMan e-postası) ve o aracın verdiği önem */
+  source?: string;
+  sev?: Severity;
+  /** Atanan uzman üzerinde çalışıyor */
+  in_progress?: boolean;
   /** Hedef çözüm süresine kalan dakika */
   sla_min?: number;
   /** Atanan BTC uzmanı */
@@ -97,6 +103,7 @@ export const isPartialOutage = (a: SolmanAlert) => /RFC Ping successful/i.test(a
  *   QAS / DEV sistemi  → en fazla P3 (canlı iş etkilenmez)
  */
 export function solmanSeverity(a: SolmanAlert): Severity {
+  if (a.sev) return a.sev;
   if (a.rating !== 'Red') return 'P4';
   if (solmanEnv(a) !== 'PRD') return 'P3';
   if (a.name === 'High Number of ABAP Short Dumps' || a.name === 'ASE Error Messages') return 'P3';
@@ -104,6 +111,10 @@ export function solmanSeverity(a: SolmanAlert): Severity {
   return 'P2';
 }
 
+export const solmanSource = (a: SolmanAlert) => a.source ?? 'SolMan';
+export const solmanCount = (a: SolmanAlert) => `${a.mail_count} ${solmanSource(a) === 'SolMan' ? 'e-posta' : 'tekrar'}`;
+export const solmanStatus = (a: SolmanAlert) =>
+  a.closed ? { label: 'Kapandı', tone: 'green' } : a.in_progress ? { label: 'Çalışılıyor', tone: 'violet' } : a.acknowledged_by ? { label: 'Atandı', tone: 'blue' } : { label: 'Yeni', tone: 'amber' };
 export const solmanEnv = (a: SolmanAlert): Env => a.env ?? 'PRD';
 export const solmanSid = (a: SolmanAlert) => a.sid ?? (parseManagedObject(a.managed_object, a.managed_object_type).sid || prdSid(a.tenant_id));
 /** Kalan süre: alarm bir olaya bağlıysa olayın süresi geçerlidir */
@@ -151,10 +162,11 @@ export const SOLMAN_CATALOG: Record<string, { title: string; steps: string[] }> 
   },
 };
 
-export const solmanTitle = (a: SolmanAlert) => SOLMAN_CATALOG[a.name]?.title ?? a.name;
+export const solmanTitle = (a: SolmanAlert) => SOLMAN_CATALOG[a.name]?.title ?? SCALE_DEFS[a.name]?.title ?? a.name;
 
 /** Alarmın teknik metninden çıkarılan kısa yorum */
 export function solmanInsight(a: SolmanAlert): string {
+  if (a.source) return a.text_value ?? '';
   if (isPartialOutage(a)) return 'RFC ping başarılı, HTTP ping zaman aşımına uğradı: sistem kapalı değil, web/HTTP katmanı (ICM) yanıt vermiyor. Fiori ve web servisleri etkilenir, SAP GUI çalışır.';
   const red = a.metrics?.find(m => m.last === 'Red');
   if (red) return `Dolan dizin: ${red.metric}. Sunucudaki diğer ${(a.metrics?.length ?? 1) - 1} dizin normal.`;
@@ -282,7 +294,7 @@ export const SOLMAN_ALERTS: SolmanAlert[] = [
     id: 'SM-3115', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>', env: 'QAS', sid: 'Q01', sla_min: 270,
     name: 'High Number of ABAP Short Dumps', start_time_raw: '03.12.2026 14:05:19 TURKEY', end_time_raw: '03.12.2026 14:05:19 TURKEY',
     managed_object: 'Q01~ABAP~mdqas01_Q01_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Exceptions',
-    mail_count: 3, last_mail: '16:05', text_value: 'Number of Short Dumps on instance  Q01~ABAP~mdqas01_Q01_00 24', acknowledged_by: 'Deniz Koç',
+    mail_count: 3, last_mail: '16:05', text_value: 'Number of Short Dumps on instance  Q01~ABAP~mdqas01_Q01_00 24', acknowledged_by: 'Hasan Koçak',
   },
   {
     id: 'SM-3116', tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>', env: 'QAS', sid: 'EGQ', sla_min: 195,
@@ -302,6 +314,8 @@ export const SOLMAN_ALERTS: SolmanAlert[] = [
     managed_object: 'KLQ00001', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
     mail_count: 1, last_mail: '22:40', text_value: 'Status of Most Recent Data Backup…… KLQ00001….. Error: The last data backup failed.', acknowledged_by: 'Mert Arslan', closed: true,
   },
+  // Agent'ın SAP araçlarından topladığı alarmlar ve diğer müşteriler
+  ...SCALE_SOLMAN,
 ];
 
 /* ---------- Görünüm yardımcıları (sayfalar arasında ortak) ---------- */
@@ -334,10 +348,10 @@ export interface PastCase { id: string; when: string; who: string; similarity: n
 export const SOLMAN_HISTORY: Record<string, PastCase[]> = {
   'Host not available': [
     { id: 'ALM-2026-0412', when: '14.11.2026', who: 'Mert Arslan', similarity: 92, fix: 'Sanallaştırma katmanında sunucu askıda kalmıştı; yeniden başlatıldı, ardından DB ve SAP örnekleri sırayla açıldı.', took: '48 dk' },
-    { id: 'ALM-2026-0377', when: '02.10.2026', who: 'Deniz Koç', similarity: 81, fix: 'Ağ anahtarında port kapanmıştı; müşteri ağ ekibi portu açtı.', took: '1 sa 20 dk' },
+    { id: 'ALM-2026-0377', when: '02.10.2026', who: 'Hasan Koçak', similarity: 81, fix: 'Ağ anahtarında port kapanmıştı; müşteri ağ ekibi portu açtı.', took: '1 sa 20 dk' },
   ],
   'ABAP Instance not available': [
-    { id: 'ALM-2026-0398', when: '21.11.2026', who: 'Deniz Koç', similarity: 89, fix: 'ICM HTTP portu takılı kalmıştı; SMICM ile ICM yeniden başlatıldı.', took: '15 dk' },
+    { id: 'ALM-2026-0398', when: '21.11.2026', who: 'Hasan Koçak', similarity: 89, fix: 'ICM HTTP portu takılı kalmıştı; SMICM ile ICM yeniden başlatıldı.', took: '15 dk' },
     { id: 'ALM-2026-0331', when: '09.09.2026', who: 'Mert Arslan', similarity: 74, fix: 'Sertifika süresi dolmuştu; STRUST ile yenilendi.', took: '35 dk' },
   ],
   'Java instance not available': [
@@ -347,7 +361,7 @@ export const SOLMAN_HISTORY: Record<string, PastCase[]> = {
     { id: 'ALM-2026-0401', when: '17.11.2026', who: 'Mert Arslan', similarity: 90, fix: '/hana/log doldu; log yedeği düzeltilip alan açıldı, veritabanı açıldı.', took: '1 sa 05 dk' },
   ],
   'File System Full': [
-    { id: 'ALM-2026-0420', when: '25.11.2026', who: 'Deniz Koç', similarity: 93, fix: 'Eski trace dosyaları temizlendi, /usr/sap/trans arşivlendi.', took: '20 dk' },
+    { id: 'ALM-2026-0420', when: '25.11.2026', who: 'Hasan Koçak', similarity: 93, fix: 'Eski trace dosyaları temizlendi, /usr/sap/trans arşivlendi.', took: '20 dk' },
     { id: 'ALM-2026-0389', when: '12.10.2026', who: 'Mert Arslan', similarity: 78, fix: 'Dizin 50 GB genişletildi.', took: '45 dk' },
   ],
   'Status of Most Recent Data Backup': [
@@ -355,13 +369,13 @@ export const SOLMAN_HISTORY: Record<string, PastCase[]> = {
   ],
   'Status of Most Recent Log Backups': [
     { id: 'ALM-2026-0415', when: '22.11.2026', who: 'Mert Arslan', similarity: 91, fix: 'Backint ajanının parolası değişmişti; güncellendi, log yedekleri yeniden başladı.', took: '30 dk' },
-    { id: 'ALM-2026-0362', when: '05.10.2026', who: 'Deniz Koç', similarity: 76, fix: 'Log yedek dizini doluydu; temizlenip genişletildi.', took: '50 dk' },
+    { id: 'ALM-2026-0362', when: '05.10.2026', who: 'Hasan Koçak', similarity: 76, fix: 'Log yedek dizini doluydu; temizlenip genişletildi.', took: '50 dk' },
   ],
   'ASE Error Messages': [
     { id: 'ALM-2026-0372', when: '08.10.2026', who: 'Mert Arslan', similarity: 85, fix: 'number of locks yetersizdi; sp_configure ile artırıldı.', took: '25 dk' },
   ],
   'High Number of ABAP Short Dumps': [
-    { id: 'ALM-2026-0418', when: '24.11.2026', who: 'Deniz Koç', similarity: 80, fix: 'Dump\'lar tek bir Z raporundan geliyordu; ilgili BTC olayına bağlandı, geliştirici düzeltti.', took: '2 sa' },
+    { id: 'ALM-2026-0418', when: '24.11.2026', who: 'Hasan Koçak', similarity: 80, fix: 'Dump\'lar tek bir Z raporundan geliyordu; ilgili BTC olayına bağlandı, geliştirici düzeltti.', took: '2 sa' },
   ],
 };
 
@@ -373,7 +387,7 @@ const AI_CONF: Record<string, number> = {
 
 /** Liste kartında gösterilen öneri: ilk adım + güven + benzer vakalar */
 export function solmanAi(a: SolmanAlert) {
-  const steps = SOLMAN_CATALOG[a.name]?.steps ?? [];
-  const past = SOLMAN_HISTORY[a.name] ?? [];
-  return { confidence: AI_CONF[a.name] ?? 70, suggestion: past[0]?.fix ?? steps[0] ?? '', steps, past };
+  const steps = SOLMAN_CATALOG[a.name]?.steps ?? SCALE_DEFS[a.name]?.steps ?? [];
+  const past = SOLMAN_HISTORY[a.name] ?? SCALE_DEFS[a.name]?.past ?? [];
+  return { confidence: AI_CONF[a.name] ?? SCALE_DEFS[a.name]?.conf ?? 70, suggestion: past[0]?.fix ?? steps[0] ?? '', steps, past };
 }

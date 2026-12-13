@@ -7,7 +7,7 @@ import { IconComponent } from '../shared/icon.component';
 
 const PERSONA: Record<Role, { name: string; title: string; user: string }> = {
   customer: { name: 'Ahmet Yılmaz', title: 'Anahtar Kullanıcı', user: 'ahmet.yilmaz' },
-  ops: { name: 'Deniz Koç', title: 'BTC Operasyon', user: 'deniz.koc' },
+  ops: { name: 'Hasan Koçak', title: 'BTC Operasyon', user: 'hasan.kocak' },
 };
 
 @Component({
@@ -69,10 +69,10 @@ const PERSONA: Record<Role, { name: string; title: string; user: string }> = {
     </div>
   `,
   styles: [`
-    .split { min-height: 100vh; display: grid; grid-template-columns: minmax(380px, 5fr) minmax(0, 7fr); background: #fff; }
+    .split { min-height: 100vh; display: grid; grid-template-columns: minmax(380px, 5fr) minmax(0, 7fr); background: var(--surface); }
     .brand-panel { background: var(--navy); color: #fff; padding: 40px 48px; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; }
     .brand { display: flex; align-items: center; gap: 12px; }
-    .logo { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--navy); flex-shrink: 0; }
+    .logo { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--navy-t); flex-shrink: 0; }
     .brand b { display: block; font-size: 16px; font-weight: 600; } .brand small { display: block; font-size: 12.5px; color: rgba(255,255,255,.6); }
     .pitch h2 { font-size: 32px; line-height: 1.15; letter-spacing: -.03em; font-weight: 600; max-width: 440px; }
     .brand-panel footer { font-size: 12.5px; color: rgba(255,255,255,.5); }
@@ -95,7 +95,7 @@ const PERSONA: Record<Role, { name: string; title: string; user: string }> = {
       .brand.compact b { color: var(--text); } .brand.compact small { color: var(--text-2); }
       .brand.compact .logo { background: var(--navy); color: #fff; }
       footer.compact { display: block; }
-      .box { background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 28px 24px; }
+      .box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 28px 24px; }
     }
   `],
 })

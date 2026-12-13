@@ -36,7 +36,7 @@ export const fmtMin = (m: number) => (m <= 0 ? '—' : m < 60 ? `${m} dk` : `${M
 export const initials = (n: string) => n.split(' ').map(w => w[0]).join('').slice(0, 2).toLocaleUpperCase('tr');
 
 /** Grafik renkleri: lacivert + altın */
-export const CH = { navy: '#0b1f4b', navy2: '#1a3366', navyLight: '#cfd6e4', navyHover: '#b2bdd3', gold: '#0b1f4b', goldLight: '#cfd6e4' };
+export const CH = { navy: '#0b1f4b', navy2: '#1a3366', navyLight: '#cfd6e4', navyHover: '#b2bdd3', gold: '#3f62c4', goldLight: '#cfd6e4' };
 
 /** Chart.js ortak seçenekleri */
 export function chartOpts(extra: any = {}) {
@@ -46,7 +46,7 @@ export function chartOpts(extra: any = {}) {
     // Tek, kısa bir açılış animasyonu (öğeler sırayla oynamaz)
     animation: { duration: 500, easing: 'easeOutQuart' },
     plugins: {
-      legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 16, color: '#475467', font: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif", size: 12 } } },
+      legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 16, color: '#7d889c', font: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif", size: 12 } } },
       tooltip: { backgroundColor: '#0b1f4b', padding: 12, cornerRadius: 6, titleFont: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif", weight: '600' }, bodyFont: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif" }, boxPadding: 4 },
     },
   };
@@ -58,7 +58,7 @@ export function chartOpts(extra: any = {}) {
 
 export const axis = (title?: string, grid = true) => ({
   title: title ? { display: true, text: title, color: '#98a2b3', font: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif", size: 11 } } : undefined,
-  grid: grid ? { color: '#eef1f6', drawTicks: false } : { display: false },
+  grid: grid ? { color: 'rgba(125,136,156,.16)', drawTicks: false } : { display: false },
   border: { display: false },
   ticks: { color: '#98a2b3', padding: 8, font: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif", size: 11 } },
 });

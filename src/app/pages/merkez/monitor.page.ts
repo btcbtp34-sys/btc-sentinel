@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Incident, Tenant } from '../../data/models';
 import { plainTitle, tenantHealth } from '../../data/plain';
-import { SolmanGroup, groupSolman, solmanSeverity, solmanTitle } from '../../data/solman';
+import { SolmanGroup, groupSolman, solmanCount, solmanSeverity, solmanTitle } from '../../data/solman';
 import { SentinelDataService } from '../../data/sentinel-data.service';
 import { GroupByComponent } from '../../shared/group-by.component';
 import { groupRows, toggled } from '../../shared/grouping';
@@ -16,7 +16,7 @@ import { CH, axis, chartOpts, fmtMin, statusInfo } from '../../shared/format';
 import { IconComponent } from '../../shared/icon.component';
 
 type F = 'all' | 'crit' | 'warn' | 'ok';
-const ME = 'Deniz Koç';
+const ME = 'Hasan Koçak';
 
 const LV_TONE: Record<string, string> = { ok: 'green', warn: 'amber', crit: 'red' };
 const LV_WORD: Record<string, string> = { ok: 'Sorunsuz', warn: 'Uyarı', crit: 'Kritik' };
@@ -37,6 +37,9 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
       <ui-kpis [tenant]="tenant()" [env]="env()" (pick)="resetFilters()" />
       <section class="card">
         <div class="toolbar dt-bar">
+          @if (view() === 'table') {
+            <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" [(desc)]="desc" [closed]="!!groups().length && shut().size >= groups().length" (all)="toggleAll()" />
+          }
           <select class="select sm" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="tenant.set($event)">
             <option value="">Tüm müşteriler</option>
             @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
@@ -45,16 +48,13 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
             <option value="">Tüm ortamlar</option>
             @for (e of envs; track e) { <option [value]="e">{{ e }}</option> }
           </select>
-          <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
           <select class="select sm" aria-label="Durum" [ngModel]="filter()" (ngModelChange)="filter.set($event)">
             @for (f of filters; track f.key) { <option [value]="f.key">{{ f.label }} ({{ cnt(f.key) }})</option> }
           </select>
           <select class="select sm" aria-label="Görünüm" [ngModel]="view()" (ngModelChange)="view.set($event)"><option value="table">Tablo</option><option value="cards">Kart</option></select>
           <button class="btn sm" type="button" (click)="refresh()"><ui-icon name="refresh" [size]="13" /> Ölçümleri yenile</button>
-          @if (view() === 'table') {
-            <span class="grow"></span>
-            <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" />
-          }
+          <span class="grow"></span>
+          <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
         </div>
         @if (view() === 'table') {
           <div class="tbl-wrap">
@@ -210,7 +210,7 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
               @for (g of sysAlarms(t.tenant_id); track g.root.id) {
                 <li><a routerLink="/merkez/alarmlar" [queryParams]="{ alarm: g.root.id }">
                   <span class="lvl"><span [class]="'dot ' + sevTone[smSev(g.root)]"></span>{{ sevWord[smSev(g.root)] }}</span>
-                  <span class="grow"><span class="xs faint">Sistem alarmı · {{ g.root.mail_count }} e-posta{{ g.children.length ? ' · ' + g.children.length + ' bağlı alarm' : '' }}</span><b>{{ smTitle(g.root) }}</b></span>
+                  <span class="grow"><span class="xs faint">Sistem alarmı · {{ smCount(g.root) }}{{ g.children.length ? ' · ' + g.children.length + ' bağlı alarm' : '' }}</span><b>{{ smTitle(g.root) }}</b></span>
                   <ui-icon name="arrowRight" [size]="15" />
                 </a></li>
               }
@@ -279,7 +279,7 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
     .sm-m[data-t=amber] b { color: var(--amber-text); } .sm-m[data-t=red] b { color: var(--red-text); }
     .ilist .sub { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
     .side.t-red { color: var(--red-text); }
-    .arow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: #fff; font-size: 13.5px; }
+    .arow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); font-size: 13.5px; }
     .arow .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .arow.done { opacity: .6; }
   `],
@@ -325,6 +325,7 @@ export class MonitorPage {
   fmt = fmtMin;
   smSev = solmanSeverity;
   smTitle = solmanTitle;
+  smCount = solmanCount;
   st = (i: Incident) => statusInfo(i.status).label;
   alTone = (l: string) => ({ critical: 'red', warning: 'amber' } as Record<string, string>)[l] ?? 'gray';
   alWord = (l: string) => ({ critical: 'Acil', warning: 'Yüksek' } as Record<string, string>)[l] ?? 'Düşük';
@@ -343,7 +344,7 @@ export class MonitorPage {
   });
   groups = computed(() => {
     const by = this.group();
-    return groupRows(this.rows(), by === 'customer' ? (r: SystemRow) => r.tenant.short_name : by === 'env' ? (r: SystemRow) => r.env : null);
+    return groupRows(this.rows(), by === 'customer' ? (r: SystemRow) => r.tenant.short_name : by === 'env' ? (r: SystemRow) => r.env : null, this.desc());
   });
   /** Kart görünümü: filtreye uyan sistemi olan müşteriler */
   cardTenants = computed(() => [...new Map(this.rows().map(r => [r.tenant_id, r.tenant] as const)).values()]);
@@ -354,9 +355,11 @@ export class MonitorPage {
 
   /* ---- Gruplama ---- */
   group = signal('');
+  desc = signal(false);
   shut = signal<Set<string>>(new Set());
   groupLabel = computed(() => this.groupOpts.find(o => o.key === this.group())?.label ?? '');
   setGroup(k: string) { this.group.set(k); this.shut.set(new Set()); }
+  toggleAll() { const k = this.groups().map(g => g.key); this.shut.set(new Set(this.shut().size >= k.length ? [] : k)); }
   toggle(k: string) { this.shut.update(s => toggled(s, k)); }
 
   cur = computed(() => this.data.tenants().find(t => t.tenant_id === this.sel()) ?? null);

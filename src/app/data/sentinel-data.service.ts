@@ -53,7 +53,9 @@ export class SentinelDataService {
     try {
       const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null');
       // Eski 'basis' rolü kaldırıldı: müşteri ekranı olarak açılır
-      return s && s.role !== 'ops' ? { ...s, role: 'customer' } : s;
+      if (s && s.role !== 'ops') return { ...s, role: 'customer' };
+      // Demo operasyon kullanıcısının adı değişti: açık kalan eski oturumlar da yeni adı gösterir
+      return s && { ...s, name: 'Hasan Koçak', initials: 'HK', email: 'hasan.kocak@btc.com.tr' };
     } catch { return null; }
   }
 
@@ -101,7 +103,13 @@ export class SentinelDataService {
     this.updateIncident(id, { timeline: [...inc.timeline, { time: this.now(), actor, action: text, kind }] });
   }
 
+  /** Olayı atar; olaya bağlı, sahipsiz alarm da aynı kişiye geçer */
   reassign(id: string, consultantName: string) {
+    this.setConsultant(id, consultantName);
+    const linked = this.solman().find(a => a.incident_id === id && !a.closed && a.acknowledged_by !== consultantName);
+    if (linked) this.ackSolman(linked.id, consultantName);
+  }
+  private setConsultant(id: string, consultantName: string) {
     const c = this.consultants().find(x => x.name === consultantName);
     const inc = this.incidents().find(i => i.incident_id === id);
     if (!c || !inc) return;
@@ -125,6 +133,11 @@ export class SentinelDataService {
     this.solman.update(list => list.map(a => (a.id === id || a.parent_id === id ? { ...a, ...f(a) } : a)));
   }
   assignSolman(id: string, who: string) {
+    this.ackSolman(id, who);
+    const inc = this.incidents().find(i => i.incident_id === this.solman().find(a => a.id === id)?.incident_id);
+    if (inc?.status === 'AI_TRIAGED') this.setConsultant(inc.incident_id, who);
+  }
+  private ackSolman(id: string, who: string) {
     this.patchSolman(id, a => ({ acknowledged_by: who, notes: a.id === id ? [...(a.notes ?? []), { time: this.now(), who: 'Operasyon', text: `${who} atandı.` }] : a.notes }));
   }
   noteSolman(id: string, who: string, text: string) {

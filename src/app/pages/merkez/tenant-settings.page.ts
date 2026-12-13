@@ -150,7 +150,7 @@ import { IconComponent } from '../../shared/icon.component';
     .tile .ti { grid-row: 1 / 3; }
     .tile .tl { font-size: 12px; color: var(--text-2); }
     .tile b { font-size: 15px; font-weight: 600; color: var(--tile-text, var(--text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ti { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--tile-c, var(--text-2)); }
+    .ti { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--tile-c, var(--text-2)); }
     .ti.sm { width: 34px; height: 34px; flex-shrink: 0; background: var(--tile-soft, var(--surface-2)); }
     .t-blue { --tile-soft: var(--c-blue-soft); --tile-c: var(--c-blue); --tile-text: var(--c-blue-text); }
     .t-teal { --tile-soft: var(--c-teal-soft); --tile-c: var(--c-teal); --tile-text: var(--c-teal-text); }
@@ -158,7 +158,7 @@ import { IconComponent } from '../../shared/icon.component';
     .t-peach { --tile-soft: var(--c-peach-soft); --tile-c: var(--c-peach); --tile-text: var(--c-peach); }
     .t-red { --tile-soft: var(--red-soft); --tile-c: var(--red); --tile-text: var(--red-text); }
 
-    .person { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: #fff; }
+    .person { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
     .person b { font-size: 15px; }
     .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 

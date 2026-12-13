@@ -3,7 +3,8 @@
 
 export type AgentStatus = 'ONLINE' | 'WARNING' | 'OFFLINE';
 export type Severity = 'P1' | 'P2' | 'P3' | 'P4';
-export type SourceType = 'ST22' | 'SM37' | 'IDOC' | 'SM21' | 'SRT_MONI' | 'SOLMAN';
+export type SourceType = 'ST22' | 'SM37' | 'IDOC' | 'SM21' | 'SRT_MONI' | 'SOLMAN'
+  | 'SolMan' | 'Sentinel Agent' | 'SM59' | 'ST06' | 'HANA Cockpit' | 'STRUST';
 export type SapModule = 'FI' | 'CO' | 'MM' | 'SD' | 'PP' | 'BASIS' | 'ABAP' | 'CPI';
 export type IncidentStatus =
   | 'AI_TRIAGED'

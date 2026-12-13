@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Incident } from '../../data/models';
 import { plainTitle } from '../../data/plain';
 import { SentinelDataService } from '../../data/sentinel-data.service';
-import { SolmanAlert, solmanTitle } from '../../data/solman';
+import { SolmanAlert, solmanCount, solmanTitle } from '../../data/solman';
 import { GroupByComponent } from '../../shared/group-by.component';
 import { groupRows, toggled } from '../../shared/grouping';
 import { KpiKey, KpisComponent } from '../../shared/kpis.component';
@@ -31,6 +31,7 @@ type Sort = 'pri' | 'sla' | 'cnt';
       <ui-kpis [tenant]="tenant()" [env]="env()" (pick)="onKpi($event)" />
       <section class="card">
         <div class="toolbar dt-bar">
+          <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" [(desc)]="desc" [closed]="!!groups().length && shut().size >= groups().length" (all)="toggleAll()" />
           <select class="select sm" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="tenant.set($event)">
             <option value="">Tüm müşteriler</option>
             @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
@@ -39,7 +40,6 @@ type Sort = 'pri' | 'sla' | 'cnt';
             <option value="">Tüm ortamlar</option>
             @for (e of envs; track e) { <option [value]="e">{{ e }}</option> }
           </select>
-          <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID, olay ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
           <select class="select sm" aria-label="Öncelik" [ngModel]="pri()" (ngModelChange)="pri.set($event)">
             <option value="">Tüm öncelikler</option>
             @for (p of pris; track p) { <option [value]="p">{{ p }} · {{ lvlLabel[p] }}</option> }
@@ -51,7 +51,7 @@ type Sort = 'pri' | 'sla' | 'cnt';
             <option value="pri">Önceliğe göre</option><option value="sla">Kalan süreye göre</option><option value="cnt">Tekrar sayısına göre</option>
           </select>
           <span class="grow"></span>
-          <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" />
+          <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID, olay ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
         </div>
         <div class="tbl-wrap">
           <table class="dt">
@@ -60,7 +60,7 @@ type Sort = 'pri' | 'sla' | 'cnt';
               @for (g of groups(); track g.key) {
                 @if (g.key) {
                   <tr class="grp" (click)="toggle(g.key)">
-                    <td colspan="8"><button type="button" [attr.aria-expanded]="!shut().has(g.key)"><ui-icon [name]="shut().has(g.key) ? 'chevronRight' : 'chevronDown'" [size]="16" /> <span class="gl">{{ groupLabel() }}:</span> <b>{{ g.key }}</b> <span class="gn">{{ g.rows.length }}</span></button></td>
+                    <td colspan="8"><button type="button" [attr.aria-expanded]="!shut().has(g.key)"><ui-icon [name]="shut().has(g.key) ? 'chevronRight' : 'chevronDown'" [size]="16" /> <span class="gl">{{ groupLabel() }}:</span> <b>{{ g.key }}</b> <span class="gn">{{ g.rows.length }}</span> @if (p1(g.rows); as c) { <span class="tag sm red">{{ c }} acil</span> }</button></td>
                   </tr>
                 }
                 @if (!shut().has(g.key)) {
@@ -68,7 +68,7 @@ type Sort = 'pri' | 'sla' | 'cnt';
                     @let wait = i.status === 'AI_TRIAGED';
                     <tr class="rw" tabindex="0" [class.on]="sel() === i.incident_id" [class.off]="done(i)" (click)="openInc(i.incident_id)" (keydown.enter)="openInc(i.incident_id)">
                       <td><span class="lvl" [title]="lvlLabel[i.severity]"><span [class]="'dot ' + lvlTone[i.severity]"></span>{{ i.severity }}</span></td>
-                      <td><span class="t1">{{ title(i) }}</span><span class="t2 mono">{{ i.incident_id }}{{ i.itsm_ticket ? ' · ' + i.itsm_ticket : '' }}</span></td>
+                      <td><span class="t1">{{ title(i) }}</span><span class="t2 mono">{{ solmanFor(i).length ? solmanFor(i)[0].id + ' · ' : '' }}{{ i.incident_id }}</span></td>
                       <td><span class="t0">{{ short(i) }}</span><span class="t2 mono">{{ sid(i.tenant_id) }} / PRD</span></td>
                       <td>{{ i.source_type }}<span class="t2">{{ i.module }} · {{ i.tcode }}</span></td>
                       <td><span [class]="'tag sm ' + (done(i) ? 'green' : wait ? 'amber' : 'blue')">{{ st(i) }}</span></td>
@@ -82,7 +82,7 @@ type Sort = 'pri' | 'sla' | 'cnt';
                           </label>
                         }
                       </td>
-                      <td>{{ i.occurrence_count }}@if (solmanFor(i).length) { <span class="faint"> · {{ solmanFor(i).length }} alarm</span> }</td>
+                      <td>{{ i.occurrence_count }}@if (solmanFor(i).length) { <span class="faint"> · {{ solmanFor(i).length }} bağlı</span> }</td>
                       <td>@if (done(i)) { <span class="faint">—</span> } @else { <span [class]="'tag sm ' + slaTone(i.sla_remaining_minutes)">{{ fmt(i.sla_remaining_minutes) }}</span> }</td>
                     </tr>
                   }
@@ -181,7 +181,7 @@ type Sort = 'pri' | 'sla' | 'cnt';
               <h4><ui-icon name="siren" [size]="15" /> Bağlı sistem alarmı</h4>
               <ul class="dw-links">
                 @for (a of solmanFor(i); track a.id) {
-                  <li><a routerLink="/merkez/alarmlar" [queryParams]="{ alarm: a.id }"><ui-icon name="siren" [size]="16" /><span class="grow"><span class="xs faint">{{ a.name }} · {{ a.mail_count }} e-posta</span><b>{{ smTitle(a) }}</b></span><ui-icon name="arrowRight" [size]="15" /></a></li>
+                  <li><a routerLink="/merkez/alarmlar" [queryParams]="{ alarm: a.id }"><ui-icon name="siren" [size]="16" /><span class="grow"><span class="xs faint">{{ a.name }} · {{ smCount(a) }}</span><b>{{ smTitle(a) }}</b></span><ui-icon name="arrowRight" [size]="15" /></a></li>
                 }
               </ul>
             </section>
@@ -215,7 +215,7 @@ type Sort = 'pri' | 'sla' | 'cnt';
   `,
   styles: [`
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
-    .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: var(--pill); background: #fff; font-size: 12.5px; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: var(--pill); background: var(--surface); font-size: 12.5px; }
     .chip .k { color: var(--text-3); }
     .chip.mono { font-size: 12px; color: var(--c-violet-text); }
     .pbtn .faint { font-weight: 500; }
@@ -229,6 +229,7 @@ export class TriagePage {
 
   title = plainTitle;
   smTitle = solmanTitle;
+  smCount = solmanCount;
   fmt = fmtMin;
   st = (i: Incident) => statusInfo(i.status).label;
   lvlLabel: Record<string, string> = { P1: 'Acil', P2: 'Yüksek', P3: 'Orta', P4: 'Düşük' };
@@ -282,15 +283,18 @@ export class TriagePage {
   });
   groups = computed(() => {
     const by = this.group();
-    return groupRows(this.rows(), by === 'customer' ? (i: Incident) => this.short(i) : by === 'record' ? plainTitle : null);
+    return groupRows(this.rows(), by === 'customer' ? (i: Incident) => this.short(i) : by === 'record' ? plainTitle : null, this.desc());
   });
+  p1(rows: Incident[]) { return rows.filter(r => r.severity === 'P1').length; }
   onKpi(k: KpiKey) { this.q.set(''); this.pri.set(k === 'critical' ? 'P1' : ''); this.filter.set(k === 'unassigned' ? 'new' : 'open'); }
 
   /* ---- Gruplama ---- */
-  group = signal('');
+  group = signal('customer');
+  desc = signal(false);
   shut = signal<Set<string>>(new Set());
   groupLabel = computed(() => this.groupOpts.find(o => o.key === this.group())?.label ?? '');
   setGroup(k: string) { this.group.set(k); this.shut.set(new Set()); }
+  toggleAll() { const k = this.groups().map(g => g.key); this.shut.set(new Set(this.shut().size >= k.length ? [] : k)); }
   toggle(k: string) { this.shut.update(s => toggled(s, k)); }
 
   cur = computed(() => this.data.incidents().find(i => i.incident_id === this.sel()) ?? null);

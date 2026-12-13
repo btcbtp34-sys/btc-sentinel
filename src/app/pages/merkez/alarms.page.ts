@@ -5,7 +5,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SentinelDataService } from '../../data/sentinel-data.service';
 import {
-  CATEGORY_LABEL, SolmanAlert, SolmanGroup, groupSolman, normalizeTime, parseManagedObject, ratingDotTone, solmanAi, solmanEnv, solmanInsight, solmanSeverity, solmanSid, solmanSla, solmanTitle,
+  CATEGORY_LABEL, SolmanAlert, SolmanGroup, groupSolman, normalizeTime, parseManagedObject, ratingDotTone, solmanAi, solmanEnv, solmanInsight, solmanSeverity, solmanSid, solmanSla, solmanCount, solmanSource, solmanStatus, solmanTitle,
 } from '../../data/solman';
 import { GroupByComponent } from '../../shared/group-by.component';
 import { groupRows, toggled } from '../../shared/grouping';
@@ -15,12 +15,12 @@ import { ENVS } from '../../data/systems';
 import { DrawerComponent } from '../../shared/drawer.component';
 import { IconComponent } from '../../shared/icon.component';
 
-type StF = 'open' | 'new' | 'ack' | 'closed' | 'all';
+type StF = 'open' | 'new' | 'ack' | 'work' | 'closed' | 'all';
 type Sort = 'pri' | 'sla' | 'cnt';
-const ME = 'Deniz Koç';
+const ME = 'Hasan Koçak';
 
 /**
- * Sistem alarmları: müşterilerin SolMan'lerinden e-postayla gelen alarmlar (tekilleştirilmiş, kök nedene göre gruplu).
+ * Sistem alarmları: SolMan e-postaları ve Agent'ın topladığı (ST22, SM37, SM59, ST06, HANA Cockpit…) alarmlar (tekilleştirilmiş, kök nedene göre gruplu).
  * Sık satırlı tablo; müşteri ya da kayıt adına göre gruplanabilir, sorumlu satırdan atanır.
  * Satıra basınca YZ önerisi, geçmiş vakalar ve işlemler sağdaki panelde açılır (?alarm=ID).
  */
@@ -33,6 +33,7 @@ const ME = 'Deniz Koç';
       <ui-kpis [tenant]="tenant()" [env]="env()" (pick)="resetFilters()" />
       <section class="card">
         <div class="toolbar dt-bar">
+          <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" [(desc)]="desc" [closed]="!!groups().length && shut().size >= groups().length" (all)="toggleAll()" />
           <select class="select sm" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="setTenant($event)">
             <option value="">Tüm müşteriler</option>
             @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
@@ -41,7 +42,6 @@ const ME = 'Deniz Koç';
             <option value="">Tüm ortamlar</option>
             @for (e of envs; track e) { <option [value]="e">{{ e }}</option> }
           </select>
-          <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID, alarm ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
           <select class="select sm" aria-label="Öncelik" [ngModel]="pri()" (ngModelChange)="pri.set($event)">
             <option value="">Tüm öncelikler</option>
             @for (p of pris; track p) { <option [value]="p">{{ p }} · {{ lvlLabel[p] }}</option> }
@@ -53,7 +53,7 @@ const ME = 'Deniz Koç';
             <option value="pri">Önceliğe göre</option><option value="sla">Kalan süreye göre</option><option value="cnt">Tekrar sayısına göre</option>
           </select>
           <span class="grow"></span>
-          <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" />
+          <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID, alarm ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
         </div>
         <div class="tbl-wrap">
           <table class="dt">
@@ -62,7 +62,7 @@ const ME = 'Deniz Koç';
               @for (g of groups(); track g.key) {
                 @if (g.key) {
                   <tr class="grp" (click)="toggle(g.key)">
-                    <td colspan="8"><button type="button" [attr.aria-expanded]="!shut().has(g.key)"><ui-icon [name]="shut().has(g.key) ? 'chevronRight' : 'chevronDown'" [size]="16" /> <span class="gl">{{ groupLabel() }}:</span> <b>{{ g.key }}</b> <span class="gn">{{ g.rows.length }}</span></button></td>
+                    <td colspan="8"><button type="button" [attr.aria-expanded]="!shut().has(g.key)"><ui-icon [name]="shut().has(g.key) ? 'chevronRight' : 'chevronDown'" [size]="16" /> <span class="gl">{{ groupLabel() }}:</span> <b>{{ g.key }}</b> <span class="gn">{{ g.rows.length }}</span> @if (p1(g.rows); as c) { <span class="tag sm red">{{ c }} acil</span> }</button></td>
                   </tr>
                 }
                 @if (!shut().has(g.key)) {
@@ -73,8 +73,8 @@ const ME = 'Deniz Koç';
                       <td><span class="lvl" [title]="lvlLabel[sv]"><span [class]="'dot ' + lvlTone[sv]"></span>{{ sv }}</span></td>
                       <td><span class="t1">{{ title(a) }}</span><span class="t2 mono">{{ a.id }}{{ a.incident_id ? ' · ' + a.incident_id : '' }}</span></td>
                       <td><span class="t0">{{ short(a) }}</span><span class="t2 mono">{{ sid(a) }} / {{ envOf(a) }}</span></td>
-                      <td>SolMan<span class="t2">{{ catLabel[a.category] }}</span></td>
-                      <td><span [class]="'tag sm ' + (a.closed ? 'green' : a.acknowledged_by ? 'blue' : 'amber')">{{ a.closed ? 'Kapandı' : a.acknowledged_by ? 'Atandı' : 'Yeni' }}</span></td>
+                      <td>{{ srcOf(a) }}<span class="t2">{{ catLabel[a.category] }}</span></td>
+                      <td><span [class]="'tag sm ' + stOf(a).tone">{{ stOf(a).label }}</span></td>
                       <td (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
                         @if (a.closed) { {{ a.acknowledged_by }} } @else {
                           <label class="ow" [class.none]="!a.acknowledged_by">{{ a.acknowledged_by || 'Atanmadı' }} <ui-icon name="chevronDown" [size]="12" />
@@ -135,7 +135,7 @@ const ME = 'Deniz Koç';
         <header class="dw-head" [class.red]="sv === 'P1' && !a.closed" [class.amber]="sv === 'P2' && !a.closed">
           <div class="glass-pills">
             <span class="glass-pill"><span [class]="'dot ' + lvlTone[sv]"></span><b>{{ lvlLabel[sv] }}</b></span>
-            <span class="glass-pill" [class.hot]="!a.acknowledged_by && !a.closed">{{ a.closed ? 'Kapatıldı' : a.acknowledged_by ? 'Atandı' : 'Açık' }}</span>
+            <span class="glass-pill" [class.hot]="!a.acknowledged_by && !a.closed">{{ stOf(a).label }}</span>
             <span class="glass-pill"><ui-icon name="building" [size]="14" /> {{ a.tenant_name }}</span>
             <span class="glass-pill mono">{{ a.id }}</span>
           </div>
@@ -197,8 +197,8 @@ const ME = 'Deniz Koç';
           <section class="dw-sec">
             <h4><ui-icon name="message" [size]="15" /> Notlar ve geçmiş</h4>
             <ol class="tl2">
-              <li data-k="start"><span class="td"></span><span class="col"><span>Alarm başladı</span><span class="xs faint">{{ time(a.start_time_raw) }} · SolMan</span></span></li>
-              <li><span class="td"></span><span class="col"><span>Son e-posta geldi ({{ a.mail_count }} e-posta toplam)</span><span class="xs faint">{{ a.last_mail }} · {{ a.sender }}</span></span></li>
+              <li data-k="start"><span class="td"></span><span class="col"><span>Alarm başladı</span><span class="xs faint">{{ time(a.start_time_raw) }} · {{ srcOf(a) }}</span></span></li>
+              <li><span class="td"></span><span class="col"><span>Son kayıt geldi (toplam {{ count(a) }})</span><span class="xs faint">{{ a.last_mail }} · {{ a.sender }}</span></span></li>
               @for (n of a.notes ?? []; track $index) {
                 <li [attr.data-k]="n.text === 'Kapatıldı.' ? 'done' : 'note'"><span class="td"></span><span class="col"><span>{{ n.text }}</span><span class="xs faint">{{ n.time }} · {{ n.who }}</span></span></li>
               }
@@ -209,7 +209,7 @@ const ME = 'Deniz Koç';
             <h4><ui-icon name="terminal" [size]="15" /> Teknik bilgiler</h4>
             <div class="kv">
               <div><div class="k">Sistem · sunucu</div><div class="v mono">{{ moText(a) }}</div></div>
-              <div><div class="k">SolMan alarmı</div><div class="v">{{ a.name }}</div></div>
+              <div><div class="k">Alarm adı · kaynak</div><div class="v">{{ a.name }} · {{ srcOf(a) }}</div></div>
               <div><div class="k">Managed object</div><div class="v mono">{{ a.managed_object }}</div></div>
               <div><div class="k">Tür</div><div class="v">{{ a.managed_object_type }} · {{ mo.kind }}</div></div>
               <div><div class="k">Rating</div><div class="v"><span [class]="'dot ' + dot(a.rating)"></span> {{ a.rating }}</div></div>
@@ -229,7 +229,7 @@ const ME = 'Deniz Koç';
                 </table>
               </div>
             }
-            @if (a.text_value) { <details class="mt-2"><summary>Ham e-posta metni</summary><pre class="code mt-1">{{ a.text_value }}</pre></details> }
+            @if (a.text_value && srcOf(a) === 'SolMan') { <details class="mt-2"><summary>Ham e-posta metni</summary><pre class="code mt-1">{{ a.text_value }}</pre></details> }
           </section>
         </div>
       }
@@ -253,6 +253,9 @@ export class AlarmsPage {
   dot = ratingDotTone;
   catLabel = CATEGORY_LABEL;
   sid = solmanSid;
+  srcOf = solmanSource;
+  stOf = solmanStatus;
+  count = solmanCount;
   envOf = solmanEnv;
   slaOf = (a: SolmanAlert) => solmanSla(a, this.data.incidents());
   slaTone = slaTone;
@@ -263,7 +266,7 @@ export class AlarmsPage {
   lvlTone: Record<string, string> = { P1: 'red', P2: 'amber', P3: 'gray', P4: 'gray' };
 
   filters: { key: StF; label: string }[] = [
-    { key: 'open', label: 'Açık kayıtlar' }, { key: 'new', label: 'Yeni' }, { key: 'ack', label: 'Atandı' }, { key: 'closed', label: 'Kapandı' }, { key: 'all', label: 'Tümü' },
+    { key: 'open', label: 'Açık kayıtlar' }, { key: 'new', label: 'Yeni' }, { key: 'ack', label: 'Atandı' }, { key: 'work', label: 'Çalışılıyor' }, { key: 'closed', label: 'Kapandı' }, { key: 'all', label: 'Tümü' },
   ];
   private qp = this.route.snapshot.queryParamMap;
   st = signal<StF>('open');
@@ -287,12 +290,12 @@ export class AlarmsPage {
   /** Durum dışındaki filtrelere (müşteri, arama) uyan gruplar; sayaçlar bunlardan hesaplanır */
   private base = computed(() => {
     const q = this.q().trim().toLocaleLowerCase('tr');
-    const hit = (a: SolmanAlert) => [solmanTitle(a), a.name, a.managed_object, a.tenant_name, a.id, solmanSid(a)].some(s => s.toLocaleLowerCase('tr').includes(q));
+    const hit = (a: SolmanAlert) => [solmanTitle(a), a.name, a.managed_object, a.tenant_name, a.id, solmanSid(a), solmanSource(a)].some(s => s.toLocaleLowerCase('tr').includes(q));
     return this.allGroups().filter(g => (!this.tenant() || g.root.tenant_id === this.tenant()) && (!this.env() || solmanEnv(g.root) === this.env())
       && (!this.pri() || solmanSeverity(g.root) === this.pri()) && (!q || hit(g.root) || g.children.some(hit)));
   });
   private match = (a: SolmanAlert, f: StF) =>
-    f === 'all' ? true : f === 'open' ? !a.closed : f === 'closed' ? !!a.closed : f === 'ack' ? !a.closed && !!a.acknowledged_by : !a.closed && !a.acknowledged_by;
+    f === 'all' ? true : f === 'open' ? !a.closed : f === 'closed' ? !!a.closed : f === 'work' ? !a.closed && !!a.in_progress : f === 'ack' ? !a.closed && !!a.acknowledged_by && !a.in_progress : !a.closed && !a.acknowledged_by;
   rows = computed(() => {
     const by = this.sort();
     return this.base().filter(g => this.match(g.root, this.st())).sort((x, y) =>
@@ -303,14 +306,17 @@ export class AlarmsPage {
   groups = computed(() => {
     const by = this.group();
     const key = by === 'customer' ? (g: SolmanGroup) => this.short(g.root) : by === 'record' ? (g: SolmanGroup) => solmanTitle(g.root) : null;
-    return groupRows(this.rows(), key);
+    return groupRows(this.rows(), key, this.desc());
   });
+  p1(rows: SolmanGroup[]) { return rows.filter(r => solmanSeverity(r.root) === 'P1').length; }
   resetFilters() { this.st.set('open'); this.pri.set(''); this.q.set(''); }
   /* ---- Gruplama ---- */
-  group = signal('');
+  group = signal('customer');
+  desc = signal(false);
   shut = signal<Set<string>>(new Set());
   groupLabel = computed(() => this.groupOpts.find(o => o.key === this.group())?.label ?? '');
   setGroup(k: string) { this.group.set(k); this.shut.set(new Set()); }
+  toggleAll() { const k = this.groups().map(g => g.key); this.shut.set(new Set(this.shut().size >= k.length ? [] : k)); }
   toggle(k: string) { this.shut.update(s => toggled(s, k)); }
   cnt(f: StF) { return this.base().filter(g => this.match(g.root, f)).length; }
 

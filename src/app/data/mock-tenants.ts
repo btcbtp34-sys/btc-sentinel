@@ -1,4 +1,5 @@
 import { Consultant, Tenant } from './models';
+import { SCALE_TENANTS } from './mock-scale';
 
 const days = ['27 Kas', '28 Kas', '29 Kas', '30 Kas', '01 Ara', '02 Ara', '03 Ara'];
 const trend = (raw: number[], uniq: number[]) => days.map((d, i) => ({ day: d, raw: raw[i], unique: uniq[i] }));
@@ -16,7 +17,7 @@ export const TENANTS: Tenant[] = [
       FI: { primary: 'Erkan Aktürk', backup: 'Selin Yıldız' },
       MM: { primary: 'Şevval Kaya', backup: 'Onur Çelik' },
       SD: { primary: 'Burak Demirci', backup: 'Selin Yıldız' },
-      BASIS: { primary: 'Mert Arslan', backup: 'Deniz Koç' },
+      BASIS: { primary: 'Mert Arslan', backup: 'Hasan Koçak' },
     },
     agent_health: {
       agent_id: 'AGT-ANADOLU-01', agent_version: '1.4.2', status: 'ONLINE',
@@ -54,7 +55,7 @@ export const TENANTS: Tenant[] = [
       FI: { primary: 'Selin Yıldız', backup: 'Erkan Aktürk' },
       MM: { primary: 'Onur Çelik', backup: 'Şevval Kaya' },
       PP: { primary: 'Gökhan Ersoy', backup: 'Onur Çelik' },
-      BASIS: { primary: 'Deniz Koç', backup: 'Mert Arslan' },
+      BASIS: { primary: 'Hasan Koçak', backup: 'Mert Arslan' },
     },
     agent_health: {
       agent_id: 'AGT-MARMARA-01', agent_version: '1.4.2', status: 'WARNING',
@@ -90,7 +91,7 @@ export const TENANTS: Tenant[] = [
     consultants: {
       SD: { primary: 'Burak Demirci', backup: 'Ayşe Polat' },
       MM: { primary: 'Ayşe Polat', backup: 'Şevval Kaya' },
-      BASIS: { primary: 'Mert Arslan', backup: 'Deniz Koç' },
+      BASIS: { primary: 'Mert Arslan', backup: 'Hasan Koçak' },
     },
     agent_health: {
       agent_id: 'AGT-EGE-01', agent_version: '1.3.9', status: 'OFFLINE',
@@ -125,7 +126,7 @@ export const TENANTS: Tenant[] = [
     consultants: {
       FI: { primary: 'Selin Yıldız', backup: 'Erkan Aktürk' },
       SD: { primary: 'Ayşe Polat', backup: 'Burak Demirci' },
-      BASIS: { primary: 'Deniz Koç', backup: 'Mert Arslan' },
+      BASIS: { primary: 'Hasan Koçak', backup: 'Mert Arslan' },
     },
     agent_health: {
       agent_id: 'AGT-KARADENIZ-01', agent_version: '1.4.2', status: 'ONLINE',
@@ -158,7 +159,7 @@ export const TENANTS: Tenant[] = [
     consultants: {
       PP: { primary: 'Gökhan Ersoy', backup: 'Onur Çelik' },
       MM: { primary: 'Onur Çelik', backup: 'Ayşe Polat' },
-      BASIS: { primary: 'Mert Arslan', backup: 'Deniz Koç' },
+      BASIS: { primary: 'Mert Arslan', backup: 'Hasan Koçak' },
     },
     agent_health: {
       agent_id: 'AGT-TRAKYA-01', agent_version: '1.4.2', status: 'WARNING',
@@ -181,6 +182,7 @@ export const TENANTS: Tenant[] = [
       { tcode: 'CO11N', description: 'Üretim Onayı', category: 'Uyarlama', occurrence_count: 31, incident_id: 'INC-2026-8496' },
     ],
   },
+  ...SCALE_TENANTS,
 ];
 
 export const CONSULTANTS: Consultant[] = [
@@ -192,6 +194,6 @@ export const CONSULTANTS: Consultant[] = [
   { name: 'Gökhan Ersoy', role: 'Kıdemli PP / QM Danışmanı', modules: ['PP'], active_tickets: 2, capacity: 5 },
   { name: 'Ayşe Polat', role: 'SD / MM Danışmanı', modules: ['SD', 'MM'], active_tickets: 3, capacity: 6 },
   { name: 'Mert Arslan', role: 'Kıdemli Basis / HANA Uzmanı', modules: ['BASIS'], active_tickets: 2, capacity: 5 },
-  { name: 'Deniz Koç', role: 'Basis / Güvenlik Uzmanı', modules: ['BASIS'], active_tickets: 1, capacity: 5 },
+  { name: 'Hasan Koçak', role: 'Basis / Güvenlik Uzmanı', modules: ['BASIS'], active_tickets: 1, capacity: 5 },
   { name: 'Can Özdemir', role: 'Kıdemli ABAP / CPI Geliştirici', modules: ['ABAP', 'CPI'], active_tickets: 4, capacity: 5 },
 ];

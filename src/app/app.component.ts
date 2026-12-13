@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -56,6 +56,8 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
         }
         <span class="chip live" [title]="liveText()"><span class="sd" [class]="'sd ' + liveTone()"></span><span class="live-t">{{ liveText() }}</span></span>
 
+        <button class="btn theme" type="button" (click)="dark.set(!dark())" [title]="dark() ? 'Açık temaya geç' : 'Koyu temaya geç'" [attr.aria-pressed]="dark()"><ui-icon [name]="dark() ? 'sun' : 'moon'" [size]="16" /><span class="live-t">Tema</span></button>
+
         <div class="bell-wrap">
           <button class="btn icon ghost" (click)="bellOpen.set(!bellOpen()); meOpen.set(false)" title="Bildirimler"><ui-icon name="bell" [size]="18" /></button>
           @if (openAlerts().length) { <span class="bub">{{ openAlerts().length }}</span> }
@@ -110,12 +112,12 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
     .shell { min-height: 100vh; display: flex; flex-direction: column; }
 
     /* Üst menü: tek satır, ortada hap şeklinde sekmeler */
-    .top { position: sticky; top: 0; z-index: 80; display: flex; align-items: center; gap: 10px; padding: 12px 28px; background: rgba(243,244,248,.86); backdrop-filter: blur(14px); }
+    .top { position: sticky; top: 0; z-index: 80; display: flex; align-items: center; gap: 10px; padding: 12px 28px; background: var(--top-bg); backdrop-filter: blur(14px); }
     .brand { display: flex; align-items: center; gap: 10px; color: var(--text); margin-right: 8px; flex: none; }
     .logo { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, var(--acc-2), var(--acc)); color: #fff; flex-shrink: 0; box-shadow: 0 8px 18px -10px rgba(30,58,138,.9); }
     .brand-t b { display: block; font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
     .brand-t small { display: block; font-size: 11.5px; color: var(--text-3); }
-    .tnav { display: flex; align-items: center; gap: 2px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: var(--pill); box-shadow: 0 1px 2px rgba(15,23,41,.04); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .tnav { display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--pill); box-shadow: 0 1px 2px rgba(15,23,41,.04); min-width: 0; overflow-x: auto; scrollbar-width: none; }
     .nav { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: var(--pill); color: var(--text-2); font-weight: 500; font-size: 13.5px; white-space: nowrap; transition: background .15s, color .15s; }
     .nav:hover { background: var(--surface-2); color: var(--text); }
     .nav.on { background: var(--navy); color: #fff; font-weight: 600; box-shadow: 0 8px 16px -10px rgba(11,31,75,.8); }
@@ -132,8 +134,8 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
     .crumb { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; white-space: nowrap; }
     .crumb b { font-size: 13.5px; font-weight: 600; color: var(--text); }
     .c-area { color: var(--text-3); }
-    .chip { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--pill); font-size: 13px; white-space: nowrap; }
-    .tenant-pick { padding: 0 4px 0 14px; background: #fff; }
+    .chip { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--pill); font-size: 13px; white-space: nowrap; }
+    .tenant-pick { padding: 0 4px 0 14px; background: var(--surface); }
     @media (max-width: 1560px) { .tenant-pick .xs { display: none; } .tenant-pick { padding-left: 4px; } .tenant-pick .tenant { max-width: 220px; } }
     .tenant-pick .tenant { height: 30px; border: 0; background-color: var(--surface-2); font-weight: 600; max-width: 290px; }
     .company { font-weight: 600; margin-left: auto; }
@@ -143,13 +145,14 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
     .sd.amber { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
     .sd.red { background: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
     .bell-wrap { position: relative; }
-    .bell-wrap > .btn { background: #fff; border-color: var(--line); }
+    .bell-wrap > .btn { background: var(--surface); border-color: var(--line); }
     .bub { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--pill); background: var(--red); color: #fff; font-size: 10.5px; font-weight: 600; display: grid; place-items: center; border: 2px solid var(--bg); }
-    .pop { position: absolute; right: 0; top: 48px; width: min(380px, calc(100vw - 40px)); z-index: 60; padding: 8px; box-shadow: var(--shadow-lg); }
+    .theme { padding: 0 14px; border-color: var(--line); }
+    .pop { max-height: 70vh; overflow-y: auto; position: absolute; right: 0; top: 48px; width: min(380px, calc(100vw - 40px)); z-index: 60; padding: 8px; box-shadow: var(--shadow-lg); }
     .pop-h { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 10px; }
     .pop-i { display: flex; gap: 12px; align-items: baseline; padding: 10px; border-radius: var(--r-md); color: var(--text); line-height: 1.4; }
     .pop-i:hover { background: var(--surface-2); }
-    .me { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px 0 3px; background: #fff; border-radius: var(--pill); border: 1px solid var(--line); cursor: pointer; font: inherit; color: inherit; }
+    .me { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px 0 3px; background: var(--surface); border-radius: var(--pill); border: 1px solid var(--line); cursor: pointer; font: inherit; color: inherit; }
     .me:hover { border-color: var(--line-2); }
     .me-wrap { position: relative; }
     .me-pop { width: 290px; padding: 14px; }
@@ -170,6 +173,7 @@ interface NavItem { path: string; label: string; icon: string; tone?: string; ba
       .scrim { position: fixed; inset: 0; z-index: 70; background: rgba(15,23,41,.18); }
       .top, .sub { padding-left: 16px; padding-right: 16px; }
     }
+    @media (max-width: 480px) { .top .live { display: none; } }
   `],
 })
 export class AppComponent {
@@ -179,8 +183,13 @@ export class AppComponent {
   menuOpen = signal(false);
   meOpen = signal(false);
   bellOpen = signal(false);
+  dark = signal(localStorage.getItem('btc-sentinel-theme') === 'dark');
 
   constructor() {
+    effect(() => {
+      document.documentElement.dataset['theme'] = this.dark() ? 'dark' : 'light';
+      localStorage.setItem('btc-sentinel-theme', this.dark() ? 'dark' : 'light');
+    });
     this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(e => { this.url.set((e as NavigationEnd).urlAfterRedirects); this.bellOpen.set(false); this.meOpen.set(false); });
   }
 
@@ -250,8 +259,9 @@ export class AppComponent {
       if (a.sap_rfc_ping !== 'OK') return 'SAP erişilemiyor';
       return a.sap_latency_ms == null ? 'Agent sinyali yok' : `SAP çalışıyor · ${a.sap_latency_ms} ms`;
     }
-    const ok = this.data.tenants().filter(t => tenantHealth(t).level === 'ok').length;
-    return `${ok}/${this.data.tenants().length} müşteri sorunsuz`;
+    const bad = new Set(this.data.systemRows().filter(r => r.level !== 'ok').map(r => r.tenant_id));
+    const ok = this.data.tenants().length - bad.size;
+    return `Örnek veri · ${ok}/${this.data.tenants().length} müşteri sorunsuz`;
   });
 
   toastTone(t: string) { return ({ success: 'green', info: 'blue', warn: 'amber', error: 'red' } as Record<string, string>)[t]; }

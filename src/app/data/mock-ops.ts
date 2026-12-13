@@ -1,12 +1,14 @@
 import { Alert, ChatSession, DedupRule, IgnoreRule, RagDocument } from './models';
+import { SCALE_ALERTS } from './mock-scale';
 
 export const ALERTS: Alert[] = [
   { id: 'ALR-9012', time: '17:19', tenant_id: 'TNT-1005', tenant_name: 'Trakya Otomotiv', level: 'critical', layer: 'Agent → SAP', message: 'SAP RFC_PING 4/4 başarısız. SAP sistemi erişilemiyor (RFC_COMMUNICATION_FAILURE).' },
   { id: 'ALR-9011', time: '17:18', tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', level: 'critical', layer: 'Core → Agent', message: 'Agent heartbeat kesildi (3 periyot / 280 sn). Yerel tampon devrede olabilir.' },
   { id: 'ALR-9010', time: '17:16', tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', level: 'warning', layer: 'Sessizlik', message: 'Mesai saatinde 21 dakikadır sıfır kayıt akışı. SAP ping OK – dispatcher job (Z_SENTINEL_DISPATCH) kontrol edilmeli.' },
   { id: 'ALR-9009', time: '17:12', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', level: 'warning', layer: 'Kuyruk', message: 'Yerel SQLite kuyruğu 318 kayda ulaştı (eşik: 250). Merkeze gönderim yavaş – VPN gecikmesi 1.840 ms.' },
-  { id: 'ALR-9004', time: '16:40', tenant_id: 'TNT-1001', tenant_name: 'Anadolu Enerji', level: 'info', layer: 'Kuyruk', message: 'Kuyruk normale döndü (0 kayıt). 1.240 tamponlanmış kayıt FIFO sırasıyla iletildi.', acknowledged_by: 'Deniz Koç' },
+  { id: 'ALR-9004', time: '16:40', tenant_id: 'TNT-1001', tenant_name: 'Anadolu Enerji', level: 'info', layer: 'Kuyruk', message: 'Kuyruk normale döndü (0 kayıt). 1.240 tamponlanmış kayıt FIFO sırasıyla iletildi.', acknowledged_by: 'Hasan Koçak' },
   { id: 'ALR-8998', time: '15:05', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', level: 'info', layer: 'Core → Agent', message: 'Agent v1.4.2 güncellemesi başarıyla uygulandı, heartbeat yeniden kuruldu.', acknowledged_by: 'Mert Arslan' },
+  ...SCALE_ALERTS,
 ];
 
 export const CHAT_SESSIONS: ChatSession[] = [

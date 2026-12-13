@@ -1,6 +1,6 @@
 import { Alert, Incident, Severity, Tenant } from './models';
 import { plainTitle, tenantHealth } from './plain';
-import { SolmanAlert, groupSolman, normalizeTime, solmanInsight, solmanSeverity, solmanTitle } from './solman';
+import { SolmanAlert, groupSolman, normalizeTime, solmanCount, solmanInsight, solmanSeverity, solmanTitle } from './solman';
 
 /**
  * Genel ticket: tek bir kök nedenden (ör. SAP sunucusu çöktü, Agent bağlantısı koptu)
@@ -21,7 +21,7 @@ export function buildGeneralTickets(tenants: Tenant[], solman: SolmanAlert[], in
   const covered = new Set<string>();
   const short = (id: string) => tenants.find(t => t.tenant_id === id)?.short_name ?? id;
   const alarmItem = (a: SolmanAlert, root = false): GtItem =>
-    ({ kind: 'alarm', id: a.id, title: solmanTitle(a), sub: `Sistem alarmı · ${a.mail_count} e-posta`, sev: solmanSeverity(a), done: !!a.closed, root });
+    ({ kind: 'alarm', id: a.id, title: solmanTitle(a), sub: `Sistem alarmı · ${solmanCount(a)}`, sev: solmanSeverity(a), done: !!a.closed, root });
   const incItem = (i: Incident): GtItem =>
     ({ kind: 'olay', id: i.incident_id, title: plainTitle(i), sub: `Olay · ${i.module} · ${i.affected_users} kullanıcı`, sev: i.severity, done: incDone(i) });
   const agentItem = (a: Alert): GtItem =>
@@ -31,7 +31,8 @@ export function buildGeneralTickets(tenants: Tenant[], solman: SolmanAlert[], in
   for (const g of groupSolman(solman)) {
     const r = g.root;
     const incIds = new Set([r.incident_id, ...g.children.map(c => c.incident_id)].filter(Boolean));
-    if (!g.children.length && !incIds.size) continue;
+    // Tek alarm ve onun olayı aynı kayıttır, ortak sorun sayılmaz
+    if (!g.children.length && (!incIds.size || r.source)) continue;
     const availability = r.category === 'Availability';
     if (availability) covered.add(r.tenant_id);
     out.push({
