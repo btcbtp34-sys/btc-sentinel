@@ -294,7 +294,7 @@ export const SOLMAN_ALERTS: SolmanAlert[] = [
     id: 'SM-3115', tenant_id: 'TNT-1002', tenant_name: 'Marmara Demir Çelik', sender: 'SOLMAN <solman@marmara-demir.example>', env: 'QAS', sid: 'Q01', sla_min: 270,
     name: 'High Number of ABAP Short Dumps', start_time_raw: '03.12.2026 14:05:19 TURKEY', end_time_raw: '03.12.2026 14:05:19 TURKEY',
     managed_object: 'Q01~ABAP~mdqas01_Q01_00', managed_object_type: 'Technical Instance', rating: 'Red', category: 'Exceptions',
-    mail_count: 3, last_mail: '16:05', text_value: 'Number of Short Dumps on instance  Q01~ABAP~mdqas01_Q01_00 24', acknowledged_by: 'Hasan Koçak',
+    mail_count: 3, last_mail: '16:05', text_value: 'Number of Short Dumps on instance  Q01~ABAP~mdqas01_Q01_00 24', acknowledged_by: 'Deniz Aksoy',
   },
   {
     id: 'SM-3116', tenant_id: 'TNT-1003', tenant_name: 'Ege Gıda', sender: 'SOLMAN <solman@ege-gida.example>', env: 'QAS', sid: 'EGQ', sla_min: 195,
@@ -312,7 +312,7 @@ export const SOLMAN_ALERTS: SolmanAlert[] = [
     id: 'SM-3118', tenant_id: 'TNT-1004', tenant_name: 'Karadeniz Lojistik', sender: 'SOLMAN <solman@karadeniz-lojistik.example>', env: 'QAS', sid: 'KLQ', sla_min: 0,
     name: 'Status of Most Recent Data Backup', start_time_raw: '02.12.2026 22:40:09 TURKEY', end_time_raw: '02.12.2026 22:40:09 TURKEY',
     managed_object: 'KLQ00001', managed_object_type: 'Database', rating: 'Red', category: 'Exceptions',
-    mail_count: 1, last_mail: '22:40', text_value: 'Status of Most Recent Data Backup…… KLQ00001….. Error: The last data backup failed.', acknowledged_by: 'Mert Arslan', closed: true,
+    mail_count: 1, last_mail: '22:40', text_value: 'Status of Most Recent Data Backup…… KLQ00001….. Error: The last data backup failed.', acknowledged_by: 'Murat Kılıç', closed: true,
   },
   // Agent'ın SAP araçlarından topladığı alarmlar ve diğer müşteriler
   ...SCALE_SOLMAN,

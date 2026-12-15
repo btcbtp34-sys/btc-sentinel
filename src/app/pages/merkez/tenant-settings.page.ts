@@ -8,7 +8,7 @@ import { SentinelDataService } from '../../data/sentinel-data.service';
 import { BandComponent } from '../../shared/band.component';
 import { IconComponent } from '../../shared/icon.component';
 
-/** Yönetim: tek müşteri ayarları (merkez/yonetim/musteri/:id). Ortak detay kalıbı. */
+/** Backoffice: tek müşteri ayarları (backoffice/musteriler/:id). Ortak detay kalıbı. */
 @Component({
   selector: 'app-tenant-settings',
   standalone: true,
@@ -19,7 +19,7 @@ import { IconComponent } from '../../shared/icon.component';
         @let h = health(t);
         <!-- Üst bant -->
         <ui-band solo [tone]="lvTone[h.level]" [title]="t.short_name + ' müşteri ayarları'" [text]="h.detail">
-          <a band-top class="back" routerLink="/merkez/yonetim"><ui-icon name="chevronLeft" [size]="16" /> Yönetim</a>
+          <a band-top class="back" routerLink="/backoffice/musteriler"><ui-icon name="chevronLeft" [size]="16" /> Müşteriler</a>
           <div band-pills class="glass-pills">
             <span class="glass-pill"><span [class]="'dot ' + lvTone[h.level]"></span><b>{{ lvWord[h.level] }}</b></span>
             <span class="glass-pill" [class.hot]="h.level !== 'ok'">{{ h.title }}</span>
@@ -119,7 +119,7 @@ import { IconComponent } from '../../shared/icon.component';
 
             <section class="card">
               <div class="card-h"><h3>Uyarı kuralları</h3><span class="grow"></span>
-                <a class="lnk" routerLink="/merkez/yonetim" [queryParams]="{ sekme: 'kural' }">Düzenle</a></div>
+                <a class="lnk" routerLink="/backoffice/ayarlar">Düzenle</a></div>
               <ul class="sim">
                 @for (x of rules; track x.name) {
                   <li>

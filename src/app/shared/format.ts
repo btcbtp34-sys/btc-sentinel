@@ -46,7 +46,7 @@ export function chartOpts(extra: any = {}) {
     // Tek, kısa bir açılış animasyonu (öğeler sırayla oynamaz)
     animation: { duration: 500, easing: 'easeOutQuart' },
     plugins: {
-      legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 16, color: '#7d889c', font: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif", size: 12 } } },
+      legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 7, padding: 16, color: '#7d889c', font: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif", size: 12 } } },
       tooltip: { backgroundColor: '#0b1f4b', padding: 12, cornerRadius: 6, titleFont: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif", weight: '600' }, bodyFont: { family: "'IBM Plex Sans Variable', 'Segoe UI', sans-serif" }, boxPadding: 4 },
     },
   };

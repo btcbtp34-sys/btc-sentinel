@@ -44,10 +44,10 @@ export class KpisComponent {
 
   items = computed(() => {
     const t = this.tenant(), e = this.env();
-    const sys = this.data.systems().filter(s => (!t || s.tenant_id === t) && (!e || s.env === e));
+    const sys = this.data.systems().filter(s => (this.data.inTenant(t, s.tenant_id)) && (!e || s.env === e));
     // Olayları Agent yalnızca canlı sistemden toplar
-    const inc = this.data.incidents().filter(i => (!t || i.tenant_id === t) && (!e || e === 'PRD') && i.status !== 'RESOLVED' && i.status !== 'CLOSED');
-    const alarms = groupSolman(this.data.solman()).filter(g => !g.root.closed && (!t || g.root.tenant_id === t) && (!e || solmanEnv(g.root) === e));
+    const inc = this.data.incidents().filter(i => (this.data.inTenant(t, i.tenant_id)) && (!e || e === 'PRD') && i.status !== 'RESOLVED' && i.status !== 'CLOSED');
+    const alarms = groupSolman(this.data.solman()).filter(g => !g.root.closed && (this.data.inTenant(t, g.root.tenant_id)) && (!e || solmanEnv(g.root) === e));
     return [
       { key: 'customers', label: 'Müşteri', sub: 'İzlenen firma', value: new Set(sys.map(s => s.tenant_id)).size, tone: 'blue' },
       { key: 'systems', label: 'SAP sistemi', sub: e || 'PRD / QAS / DEV', value: sys.length, tone: 'violet' },

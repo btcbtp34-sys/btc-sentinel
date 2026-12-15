@@ -16,20 +16,26 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   data = input.required<any>();
   options = input<any>({});
   height = input('260px');
+  /** Akan grafik: her adımda geçiş canlandırması yapılmaz */
+  flow = input(false);
 
   private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('c');
   private chart?: Chart;
+  // Grafik renkleri temaya bağlı: tema değişince yeniden çizilir
+  private theme = new MutationObserver(() => this.chart?.update('none'));
 
   constructor() {
     effect(() => {
       const d = this.data();
-      if (this.chart) { this.chart.data = d; this.chart.update(); }
+      const o = this.options();
+      if (this.chart) { this.chart.data = d; this.chart.options = o; this.chart.update(this.flow() ? 'none' : undefined); }
     });
   }
 
   ngAfterViewInit() {
     this.chart = new Chart(this.canvas().nativeElement, { type: this.type(), data: this.data(), options: this.options() });
+    this.theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
   }
 
-  ngOnDestroy() { this.chart?.destroy(); }
+  ngOnDestroy() { this.theme.disconnect(); this.chart?.destroy(); }
 }

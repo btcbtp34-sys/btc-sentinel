@@ -55,7 +55,7 @@ export const TENANTS: Tenant[] = [
       FI: { primary: 'Selin Yıldız', backup: 'Erkan Aktürk' },
       MM: { primary: 'Onur Çelik', backup: 'Şevval Kaya' },
       PP: { primary: 'Gökhan Ersoy', backup: 'Onur Çelik' },
-      BASIS: { primary: 'Hasan Koçak', backup: 'Mert Arslan' },
+      BASIS: { primary: 'Ayşe Demir', backup: 'Deniz Aksoy' },
     },
     agent_health: {
       agent_id: 'AGT-MARMARA-01', agent_version: '1.4.2', status: 'WARNING',
@@ -126,7 +126,7 @@ export const TENANTS: Tenant[] = [
     consultants: {
       FI: { primary: 'Selin Yıldız', backup: 'Erkan Aktürk' },
       SD: { primary: 'Ayşe Polat', backup: 'Burak Demirci' },
-      BASIS: { primary: 'Hasan Koçak', backup: 'Mert Arslan' },
+      BASIS: { primary: 'Murat Kılıç', backup: 'Elif Taş' },
     },
     agent_health: {
       agent_id: 'AGT-KARADENIZ-01', agent_version: '1.4.2', status: 'ONLINE',
@@ -195,5 +195,11 @@ export const CONSULTANTS: Consultant[] = [
   { name: 'Ayşe Polat', role: 'SD / MM Danışmanı', modules: ['SD', 'MM'], active_tickets: 3, capacity: 6 },
   { name: 'Mert Arslan', role: 'Kıdemli Basis / HANA Uzmanı', modules: ['BASIS'], active_tickets: 2, capacity: 5 },
   { name: 'Hasan Koçak', role: 'Basis / Güvenlik Uzmanı', modules: ['BASIS'], active_tickets: 1, capacity: 5 },
+  { name: 'Emre Şahin', role: 'Basis Danışmanı', modules: ['BASIS'], active_tickets: 2, capacity: 5 },
+  { name: 'Ayşe Demir', role: 'Kıdemli Basis / HANA Uzmanı', modules: ['BASIS'], active_tickets: 3, capacity: 5 },
+  { name: 'Deniz Aksoy', role: 'Basis Danışmanı', modules: ['BASIS'], active_tickets: 2, capacity: 5 },
+  { name: 'Kerem Güneş', role: 'Basis Danışmanı', modules: ['BASIS'], active_tickets: 1, capacity: 5 },
+  { name: 'Murat Kılıç', role: 'Kıdemli Basis / Güvenlik Uzmanı', modules: ['BASIS'], active_tickets: 2, capacity: 5 },
+  { name: 'Elif Taş', role: 'Basis Danışmanı', modules: ['BASIS'], active_tickets: 1, capacity: 5 },
   { name: 'Can Özdemir', role: 'Kıdemli ABAP / CPI Geliştirici', modules: ['ABAP', 'CPI'], active_tickets: 4, capacity: 5 },
 ];

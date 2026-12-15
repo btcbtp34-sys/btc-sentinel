@@ -3,7 +3,7 @@ import type { PastCase, SolmanAlert, SolmanCategory, SolmanMoType } from './solm
 import type { Env, SapSystem } from './systems';
 
 /* =========================================================================
-   Ölçek verisi: ekranlar gerçek yükle (50 müşteri, 150 SAP sistemi) görünsün
+   Ölçek verisi: ekranlar birkaç farklı durumla (12 müşteri, 36 SAP sistemi) görünsün
    diye üretilen ÖRNEK müşteri, sistem, alarm ve olaylar. Adlar uydurmadır.
    Üretim sabittir: her açılışta aynı veri gelir.
    ========================================================================= */
@@ -63,29 +63,24 @@ export const SCALE_DEFS: Record<string, Def> = {
 /* ---------- Müşteriler ---------- */
 
 const NAMES: [string, string][] = [
-  ['Bereket Tekstil', 'Tekstil'], ['Yıldızeli Kimya', 'Kimya'], ['Boğaziçi Perakende', 'Mağazacılık'], ['Hilal Tekstil', 'Tekstil'], ['Delta Çimento', 'Çimento'],
-  ['Atlas Madencilik', 'Madencilik'], ['Orion İlaç', 'İlaç'], ['Nova Elektronik', 'Elektronik'], ['Helix Havacılık', 'Havacılık'], ['Meridyen Kağıt', 'Kağıt'],
-  ['Kobalt Endüstri', 'Makine'], ['Yeşilova Süt', 'Süt Ürünleri'], ['Zenit Makine', 'Makine'], ['Akila Medikal', 'Medikal'], ['İris Kozmetik', 'Kozmetik'],
-  ['Neksus Dağıtım', 'Dağıtım'], ['Rota İnşaat', 'İnşaat'], ['Vega Denizcilik', 'Denizcilik'], ['Liman Hizmetleri Batı', 'Liman İşletmeciliği'], ['Deniz Feneri Enerji', 'Enerji'],
-  ['Alpin Ticaret', 'Dış Ticaret'], ['Toros Gübre', 'Tarım Kimyası'], ['Kapadokya Seramik', 'Seramik'], ['Marvel Cam', 'Cam'], ['Palandöken Un', 'Gıda'],
-  ['Çınar Mobilya', 'Mobilya'], ['Güneybatı Ambalaj', 'Ambalaj'], ['Kuzey Boru', 'Çelik Boru'], ['Safir Otel Grubu', 'Turizm'], ['Doruk Beyaz Eşya', 'Dayanıklı Tüketim'],
-  ['Pera Yayıncılık', 'Yayıncılık'], ['Ihlara Tarım', 'Tarım'], ['Mavi Hat Taşımacılık', 'Taşımacılık'], ['Efes Kablo Sanayi', 'Kablo'], ['Kartal Döküm', 'Döküm'],
-  ['Lidya Kuyumculuk', 'Kuyumculuk'], ['Sancak Savunma', 'Savunma'], ['Truva Plastik', 'Plastik'], ['Uludağ Su', 'İçecek'], ['Harran Pamuk', 'Pamuk'],
-  ['Kervan Lojistik', 'Lojistik'], ['Bozkır Enerji', 'Enerji'], ['Likya Zeytincilik', 'Zeytinyağı'], ['Simurg Yazılım', 'Bilişim'], ['Göksu Hidrolik', 'Hidrolik'],
+  ['Bereket Tekstil', 'Tekstil'], ['Yıldızeli Kimya', 'Kimya'], ['Göksu Hidrolik', 'Hidrolik'], ['Orion İlaç', 'İlaç'],
+  ['Delta Çimento', 'Çimento'], ['Simurg Yazılım', 'Bilişim'], ['Nova Elektronik', 'Elektronik'],
 ];
 const PRODUCTS: [string, string][] = [['S/4HANA 2023', 'S/4HANA 2023 FPS01'], ['S/4HANA 2022', 'S/4HANA 2022 FPS02'], ['ECC 6.0', 'ECC 6.0 EHP8'], ['S/4HANA 2021', 'S/4HANA 2021 FPS03']];
 const TIERS = ['7/24 Kritik Destek', 'Mesai İçi + Kritik P1', 'Mesai İçi Standart'];
 const DAYS = ['27 Kas', '28 Kas', '29 Kas', '30 Kas', '01 Ara', '02 Ara', '03 Ara'];
+/** Müşteri i'nin Basis ekibi: A, B, C (hizmet paketine göre; bkz. org-seed.ts) */
+const BASIS_PAIRS = [['Mert Arslan', 'Hasan Koçak'], ['Ayşe Demir', 'Deniz Aksoy'], ['Murat Kılıç', 'Elif Taş']];
 const tid = (i: number) => `TNT-${1006 + i}`;
 const sidOf = (i: number, env: Env) => 'BCDEFGHIJ'[Math.floor(i / 20)] + 'ABCDEFGHIJKLMNOPQRST'[i % 20] + env[0];
 const slug = (s: string) => s.toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[^a-z]+/g, '-');
 
-/** Sorunlu müşteriler: 0 = SAP yanıt vermiyor, 7 = Agent kopuk, SILENT = veri akışı durdu, SLOW = kuyruk birikti */
-const SAP_DOWN = 0, AGENT_OFF = 7;
-const SILENT = [3, 18], SLOW = [2, 11, 24, 33];
+/** Sorunlu müşteriler: 0 = SAP yanıt vermiyor, 6 = Agent kopuk, SILENT = veri akışı durdu, SLOW = kuyruk birikti */
+const SAP_DOWN = 0, AGENT_OFF = 6;
+const SILENT = [3], SLOW = [4];
 
 export const SCALE_TENANTS: Tenant[] = NAMES.map(([short, sector], i) => {
-  const basis = i % 2 ? ['Mert Arslan', 'Hasan Koçak'] : ['Hasan Koçak', 'Mert Arslan'];
+  const basis = BASIS_PAIRS[i % 3];
   const down = i === SAP_DOWN, off = i === AGENT_OFF, silent = SILENT.includes(i), slow = SLOW.includes(i);
   const raw = between(i + 1, 600, 4200), uniq = between(i + 60, 2, 12);
   return {
@@ -124,14 +119,14 @@ export const SCALE_ALERTS: Alert[] = [
 const PRD_KINDS = ['High Number of ABAP Short Dumps', 'Critical Job Cancelled', 'RFC Destination Unavailable', 'Disk Utilization High', 'Status of Most Recent Log Backups', 'Certificate Expiring'];
 const TEST_KINDS = ['Critical Job Cancelled', 'Host not available', 'Certificate Expiring', 'High Number of ABAP Short Dumps', 'Agent Heartbeat Missing', 'Disk Utilization High', 'RFC Destination Unavailable', 'Status of Most Recent Log Backups'];
 /** İlk LINKED alarm olaya bağlıdır ve danışman bekler; sonrakiler yalnızca alarmdır; en sondakiler kapanmıştır */
-const LINKED = 20, OPEN = 64, CLOSED = 6;
+const LINKED = 5, OPEN = 16, CLOSED = 2;
 
 interface Spec { n: number; ti: number; env: Env; name: string; }
 const SPECS: Spec[] = Array.from({ length: OPEN + CLOSED }, (_, n) => {
   const env: Env = n < LINKED ? 'PRD' : (['QAS', 'DEV', 'PRD'] as Env[])[n % 3];
   const name = n === 0 ? 'Host not available' : n === 1 ? 'Agent Heartbeat Missing'
     : env === 'PRD' ? PRD_KINDS[(n < LINKED ? n : Math.floor(n / 3)) % PRD_KINDS.length] : TEST_KINDS[(n * 5) % TEST_KINDS.length];
-  return { n, ti: (n * 7) % NAMES.length, env, name };
+  return { n, ti: (n * 6) % NAMES.length, env, name };
 });
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
@@ -147,7 +142,7 @@ export const SCALE_SOLMAN: SolmanAlert[] = SPECS.flatMap(({ n, ti, env, name }) 
     rating: 'Red', category: d.cat, text_value: d.text, mail_count: between(n + 200, 1, 24), last_mail: hhmm(between(n + 300, 965, 1038)),
     sla_min: n < 2 ? 25 + n * 10 : between(n + 400, 12, 330),
     ...(n < LINKED ? { incident_id: `INC-2026-${8501 + n}` } : {}),
-    ...(closed || owned || working ? { acknowledged_by: n % 5 ? 'Mert Arslan' : 'Hasan Koçak' } : {}),
+    ...(closed || owned || working ? { acknowledged_by: BASIS_PAIRS[ti % 3][n % 5 ? 0 : 1] } : {}),
     ...(working && !closed ? { in_progress: true } : {}), ...(closed ? { closed: true } : {}),
   };
   if (name !== 'Host not available') return [base];
@@ -166,7 +161,7 @@ export const SCALE_SYSTEMS: SapSystem[] = NAMES.flatMap((_, i) => (['PRD', 'QAS'
   return {
     tenant_id: tid(i), sid: sidOf(i, env), env, product: PRODUCTS[i % 4][0],
     cpu: down ? 0 : between(k + 500, env === 'PRD' ? 35 : 12, env === 'PRD' ? 82 : 60), mem: down ? 0 : between(k + 700, env === 'PRD' ? 45 : 25, env === 'PRD' ? 84 : 65),
-    disk: has('Disk Utilization High') ? between(k + 900, 90, 96) : between(k + 900, 28, 80),
+    disk: has('Disk Utilization High') ? (env === 'PRD' ? between(k + 900, 90, 96) : between(k + 900, 86, 89)) : between(k + 900, 28, 80),
     ...(env !== 'PRD' && down ? { sap: 'down' as const } : {}), ...(env !== 'PRD' && has('Agent Heartbeat Missing') ? { agent: 'OFFLINE' as const } : {}),
   };
 }));

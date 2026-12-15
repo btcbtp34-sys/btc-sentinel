@@ -10,9 +10,11 @@ import { SolmanAlert, solmanCount, solmanTitle } from '../../data/solman';
 import { GroupByComponent } from '../../shared/group-by.component';
 import { groupRows, toggled } from '../../shared/grouping';
 import { KpiKey, KpisComponent } from '../../shared/kpis.component';
+import { UnreachedComponent } from '../../shared/unreached.component';
 import { ENVS, prdSid } from '../../data/systems';
 import { DrawerComponent } from '../../shared/drawer.component';
 import { fmtMin, slaTone, statusInfo } from '../../shared/format';
+import { FlowComponent, FlowStep } from '../../shared/flow.component';
 import { IconComponent } from '../../shared/icon.component';
 
 type F = 'open' | 'new' | 'active' | 'done' | 'all';
@@ -25,15 +27,20 @@ type Sort = 'pri' | 'sla' | 'cnt';
 @Component({
   selector: 'app-triage',
   standalone: true,
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, KpisComponent, GroupByComponent],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, KpisComponent, GroupByComponent, UnreachedComponent, FlowComponent],
   template: `
     <div class="page dense">
+      <ui-unreached />
       <ui-kpis [tenant]="tenant()" [env]="env()" (pick)="onKpi($event)" />
       <section class="card">
         <div class="toolbar dt-bar">
           <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" [(desc)]="desc" [closed]="!!groups().length && shut().size >= groups().length" (all)="toggleAll()" />
           <select class="select sm" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="tenant.set($event)">
             <option value="">Tüm müşteriler</option>
+            @if (data.canFocus()) {
+              <option value="@ekip">Sadece ekibim</option>
+              @if (data.scope().direct.size) { <option value="@ozel">Özel yetkililerim</option> }
+            }
             @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
           </select>
           <select class="select sm" aria-label="Ortam" [ngModel]="env()" (ngModelChange)="env.set($event)">
@@ -144,6 +151,11 @@ type Sort = 'pri' | 'sla' | 'cnt';
 
         <div class="dw-b">
           <section class="dw-sec">
+            <h4><ui-icon name="activity" [size]="15" /> Akış <span class="grow"></span><span class="small muted">Yalnızca BTC ekibi görür</span></h4>
+            <ui-flow [steps]="flow(i)" />
+          </section>
+
+          <section class="dw-sec">
             <h4><ui-icon name="sparkles" [size]="15" /> Yapay zekâ önerisi <span class="grow"></span><span class="conf-p">%{{ ai.confidence_score }} güven</span></h4>
             <div class="ai-box">
               <p class="lead">{{ ai.root_cause_summary }}</p>
@@ -251,6 +263,20 @@ export class TriagePage {
   groupOpts = [{ key: 'customer', label: 'Müşteri' }, { key: 'record', label: 'Kayıt adı' }];
   q = signal('');
   sel = signal<string | null>(this.qp.get('olay'));
+  /** Olayın akışı, geçmiş kayıtlarından çıkarılır */
+  flow(i: Incident): FlowStep[] {
+    const t = i.timeline, isAssign = (a: string) => /atandı|yönlendirildi/i.test(a), done = this.done(i), free = i.status === 'AI_TRIAGED';
+    const ai = t.find(e => e.kind === 'ai'), given = [...t].reverse().find(e => isAssign(e.action)), msg = t.filter(e => e.kind === 'customer');
+    const end = done ? t.at(-1) : undefined, work = [...t].reverse().find(e => e.kind === 'consultant' && !isAssign(e.action) && e !== end);
+    return [
+      { icon: 'zap', label: 'Algılandı', note: i.source_type, time: t[0]?.time, state: 'done' },
+      { icon: 'sparkles', label: 'Önceliklendirildi', note: this.lvlLabel[i.severity], time: ai?.time, state: 'done' },
+      free ? { icon: 'userCheck', label: 'Atama', state: 'wait' } : { icon: 'userCheck', label: 'Atandı', note: i.assigned_consultant.name, time: given?.time, state: 'done' },
+      work ? { icon: 'edit', label: free ? 'Not eklendi' : 'İşlem yapıldı', note: work.actor, time: work.time, state: 'done' } : { icon: 'edit', label: 'İşlem', state: done ? 'skip' : 'wait' },
+      ...(msg.length ? [{ icon: 'message', label: 'Müşteri yazdı', note: `${msg.length} mesaj`, time: msg.at(-1)!.time, state: 'done' } as FlowStep] : []),
+      { icon: 'check', label: done ? 'Sorun çözüldü' : 'Çözüm', time: end?.time, state: done ? 'done' : 'wait' },
+    ];
+  }
   noteFor = signal<string | null>(null);
   draft = '';
 
@@ -269,7 +295,7 @@ export class TriagePage {
   /** Durum dışındaki filtrelere uyan olaylar; sayaçlar bunlardan hesaplanır. Olaylar yalnızca canlı sistemden (PRD) toplanır */
   private base = computed(() => {
     const q = this.q().trim().toLocaleLowerCase('tr');
-    return this.data.incidents().filter(i => (!this.tenant() || i.tenant_id === this.tenant()) && (!this.env() || this.env() === 'PRD')
+    return this.data.incidents().filter(i => (this.data.inTenant(this.tenant(), i.tenant_id)) && (!this.env() || this.env() === 'PRD')
       && (!this.pri() || i.severity === this.pri())
       && (!q || `${plainTitle(i)} ${i.tenant_name} ${i.incident_id} ${i.itsm_ticket} ${prdSid(i.tenant_id)}`.toLocaleLowerCase('tr').includes(q)));
   });

@@ -1,4 +1,5 @@
 import { Incident } from './models';
+import { BASIS_INCIDENTS } from './mock-basis';
 import { SCALE_INCIDENTS } from './mock-scale';
 
 export const INCIDENTS: Incident[] = [
@@ -290,5 +291,6 @@ export const INCIDENTS: Incident[] = [
     },
     timeline: [{ time: '12:21', actor: 'AI Triage Agent', action: 'SD ana veri eksikliği (%87).', kind: 'ai' }],
   },
+  ...BASIS_INCIDENTS,
   ...SCALE_INCIDENTS,
 ];

@@ -10,6 +10,7 @@ import {
 import { GroupByComponent } from '../../shared/group-by.component';
 import { groupRows, toggled } from '../../shared/grouping';
 import { KpisComponent } from '../../shared/kpis.component';
+import { UnreachedComponent } from '../../shared/unreached.component';
 import { fmtMin, slaTone } from '../../shared/format';
 import { ENVS } from '../../data/systems';
 import { DrawerComponent } from '../../shared/drawer.component';
@@ -17,7 +18,6 @@ import { IconComponent } from '../../shared/icon.component';
 
 type StF = 'open' | 'new' | 'ack' | 'work' | 'closed' | 'all';
 type Sort = 'pri' | 'sla' | 'cnt';
-const ME = 'Hasan Koçak';
 
 /**
  * Sistem alarmları: SolMan e-postaları ve Agent'ın topladığı (ST22, SM37, SM59, ST06, HANA Cockpit…) alarmlar (tekilleştirilmiş, kök nedene göre gruplu).
@@ -27,15 +27,20 @@ const ME = 'Hasan Koçak';
 @Component({
   selector: 'app-alarms',
   standalone: true,
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, KpisComponent, GroupByComponent],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, KpisComponent, GroupByComponent, UnreachedComponent],
   template: `
     <div class="page dense">
+      <ui-unreached />
       <ui-kpis [tenant]="tenant()" [env]="env()" (pick)="resetFilters()" />
       <section class="card">
         <div class="toolbar dt-bar">
           <ui-group-by [options]="groupOpts" [value]="group()" (valueChange)="setGroup($event)" [(desc)]="desc" [closed]="!!groups().length && shut().size >= groups().length" (all)="toggleAll()" />
           <select class="select sm" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="setTenant($event)">
             <option value="">Tüm müşteriler</option>
+            @if (data.canFocus()) {
+              <option value="@ekip">Sadece ekibim</option>
+              @if (data.scope().direct.size) { <option value="@ozel">Özel yetkililerim</option> }
+            }
             @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
           </select>
           <select class="select sm" aria-label="Ortam" [ngModel]="env()" (ngModelChange)="env.set($event)">
@@ -291,7 +296,7 @@ export class AlarmsPage {
   private base = computed(() => {
     const q = this.q().trim().toLocaleLowerCase('tr');
     const hit = (a: SolmanAlert) => [solmanTitle(a), a.name, a.managed_object, a.tenant_name, a.id, solmanSid(a), solmanSource(a)].some(s => s.toLocaleLowerCase('tr').includes(q));
-    return this.allGroups().filter(g => (!this.tenant() || g.root.tenant_id === this.tenant()) && (!this.env() || solmanEnv(g.root) === this.env())
+    return this.allGroups().filter(g => (this.data.inTenant(this.tenant(), g.root.tenant_id)) && (!this.env() || solmanEnv(g.root) === this.env())
       && (!this.pri() || solmanSeverity(g.root) === this.pri()) && (!q || hit(g.root) || g.children.some(hit)));
   });
   private match = (a: SolmanAlert, f: StF) =>
@@ -346,17 +351,17 @@ export class AlarmsPage {
   addNote(a: SolmanAlert) {
     const t = this.draft.trim();
     if (!t) return;
-    this.data.noteSolman(a.id, ME, t);
+    this.data.noteSolman(a.id, this.data.me(), t);
     this.draft = '';
     this.noteFor.set(null);
     this.data.notify('Not kayda eklendi.');
   }
   useFix(a: SolmanAlert, fix: string) {
-    this.data.noteSolman(a.id, ME, 'Önerilen çözüm: ' + fix);
+    this.data.noteSolman(a.id, this.data.me(), 'Önerilen çözüm: ' + fix);
     this.data.notify('Çözüm kayda not olarak eklendi.');
   }
   close(a: SolmanAlert) {
-    this.data.closeSolman(this.rootId(a), ME);
+    this.data.closeSolman(this.rootId(a), this.data.me());
     this.data.notify('Kayıt ve bağlı alarmlar kapatıldı.', 'success', 'Kapatıldı');
   }
 }

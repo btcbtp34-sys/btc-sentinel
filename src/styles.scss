@@ -13,6 +13,8 @@
   --c-violet: #6d4fd6; --c-violet-soft: #efeaff; --c-violet-text: #4c35a8;
   --c-peach: #c2570c; --c-peach-soft: #fdeee2;
   --surface: #ffffff;
+  /* Grafik serileri, hep bu sırayla */
+  --s1: #2f5bd3; --s2: #c2570c; --s3: #009482;
   --surface-2: #f7f8fb;
   --line: #e7e9f0;
   --line-2: #d5d9e4;
@@ -663,9 +665,30 @@ main:has(.page.dense) { padding-top: 4px; }
 .mb i { display: block; height: 100%; border-radius: inherit; background: var(--c-teal); transition: width .4s; }
 .mb i[data-t=amber] { background: #e09a1b; } .mb i[data-t=red] { background: var(--red); }
 
+/* Basılamayan özet kutusu */
+.fc.still { cursor: default; } .fc.still:hover { transform: none; box-shadow: var(--shadow-p); } .fc.still:hover::before { opacity: .55; }
+
+/* Sistem kartları: satırı boşluk bırakmadan doldurur */
+.scs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.scs[data-n='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1500px) { .scs[data-n='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .scs[data-n='4'] { grid-template-columns: minmax(0, 1fr); } }
+
+/* Panel formları (Backoffice) */
+.form { display: flex; flex-direction: column; gap: 16px; }
+.kv2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } @media (max-width: 560px) { .kv2 { grid-template-columns: minmax(0, 1fr); } }
+.form .input, .form .select { width: 100%; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: var(--pill); border: 1px solid var(--line-2); background: var(--surface); font: inherit; font-size: 13px; color: var(--text-2); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick:hover { border-color: var(--acc-2); color: var(--acc-text); }
+.pick.on { background: var(--acc-soft); border-color: var(--acc-2); color: var(--acc-text); font-weight: 600; } .pick.on::before { content: '✓'; margin-right: 6px; }
+.btn.out { border-color: var(--red); color: var(--red-text); } .btn.out:hover { background: var(--red-soft); }
+.btn.danger { background: #c4281c; border-color: #c4281c; color: #fff; } .btn.danger:hover { background: #a3221a; }
+
 /* =================== KOYU TEMA (üst bardaki Tema düğmesi) =================== */
 html[data-theme=dark] {
   color-scheme: dark;
+  --s1: #4f78ea;
   --bg: #0c1324; --surface: #151e33; --surface-2: #1b2640; --line: #26324d; --line-2: #384765;
   --text: #e8edf8; --text-2: #b3bfd6; --text-3: #8592ae;
   --navy: #2c4da8; --navy-2: #3a5dbd; --navy-3: #7f9ae0; --navy-t: #c3d1f7; --navy-soft: #223055; --blue-soft: #223055;

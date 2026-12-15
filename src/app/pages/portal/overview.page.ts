@@ -1,7 +1,13 @@
 import { Location } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CriticalService } from '../../data/critical.service';
+import { components, uptime } from '../../data/metrics';
+import { SystemRow } from '../../data/systems';
+import { LiveToggleComponent } from '../../shared/live-toggle.component';
+import { SystemCardComponent } from '../../shared/system-card.component';
+import { SystemPick } from '../../shared/system-pick.component';
 import { CUSTOMER_STATE_LABEL, customerState, plainTitle, tenantHealth, urgencyLabel } from '../../data/plain';
 import { Incident } from '../../data/models';
 import { SentinelDataService } from '../../data/sentinel-data.service';
@@ -13,14 +19,14 @@ import { BandComponent } from '../../shared/band.component';
 import { DrawerComponent } from '../../shared/drawer.component';
 
 /**
- * Müşteri portalının tek sayfası: durum bandı, kendi sistem bilgileri, açık/kapanan kayıtlar.
+ * Müşteri portalı > Canlı İzleme: durum bandı, SAP sistemleri ve bileşen sağlığı, açık/kapanan kayıtlar.
  * Kayda basınca sağ panelde durum, danışman ve mesajlar açılır. Müşteriye çözüm önerisi
  * gösterilmez (çözümü BTC ekibi uygular; müşteri yalnızca takip eder ve mesaj yazar).
  */
 @Component({
   selector: 'app-overview',
   standalone: true,
-  imports: [FormsModule, IconComponent, ChartComponent, CountComponent, BandComponent, DrawerComponent],
+  imports: [FormsModule, RouterLink, IconComponent, SystemCardComponent, LiveToggleComponent, ChartComponent, CountComponent, BandComponent, DrawerComponent],
   template: `
     @let t = data.currentTenant();
     @let k = t.kpi_summary;
@@ -50,6 +56,21 @@ import { DrawerComponent } from '../../shared/drawer.component';
           </div>
         </div>
       </ui-band>
+
+      <div class="fcards">
+        <div class="fc still" data-tone="violet"><span class="fc-l"><i></i>SAP sistemi</span><span class="fc-n">{{ systems().length }}</span></div>
+        <div class="fc still" data-tone="green"><span class="fc-l"><i></i>Sağlıklı sistem</span><span class="fc-n">{{ healthy() }}</span></div>
+        <a class="fc" [attr.data-tone]="critical() ? 'red' : 'green'" routerLink="/portal/kritik"><span class="fc-l"><i></i>Kritik olay</span><span class="fc-n">{{ critical() }}</span><span class="fc-go"></span></a>
+        <div class="fc still" [attr.data-tone]="connected() === systems().length ? 'teal' : 'amber'"><span class="fc-l"><i></i>Agent bağlantısı</span><span class="fc-n">{{ connected() }}<small> / {{ systems().length }}</small></span></div>
+      </div>
+
+      <section>
+        <header class="sh"><h3>SAP sistemleriniz</h3><span class="phs">Ayrıntı için karta basın</span><span class="grow"></span><span class="xs faint">Örnek veri</span><ui-live-toggle /></header>
+        <div class="scs" [attr.data-n]="systems().length">
+          @for (r of systems(); track r.sid) { <ui-system-card [r]="r" [on]="sysSel() === r.sid" (pick)="sysSel.set(r.sid)" /> }
+          @empty { <p class="pcard empty-s">Henüz izlenen SAP sisteminiz yok.</p> }
+        </div>
+      </section>
 
       <div class="duo">
         <!-- Kayıtlar -->
@@ -95,16 +116,10 @@ import { DrawerComponent } from '../../shared/drawer.component';
           }
         </section>
 
-        <!-- Sistem bilgileri -->
+        <!-- Destek bilgileri -->
         <section class="pcard">
-          <header class="ph"><div><h3>Sistem bilgileriniz</h3><span class="phs">{{ t.company_name }}</span></div></header>
+          <header class="ph"><div><h3>Destek bilgileriniz</h3><span class="phs">{{ t.company_name }}</span></div></header>
           <ul class="sys">
-            <li><span class="si"><ui-icon name="database" [size]="16" /></span><span class="sk">SAP sistemi</span><b>{{ t.sap_system_id }}</b></li>
-            <li><span class="si" [attr.data-s]="a.sap_rfc_ping === 'OK' ? 'ok' : 'bad'"><ui-icon name="pulse" [size]="16" /></span><span class="sk">SAP durumu</span>
-              <b>{{ a.sap_rfc_ping === 'OK' ? 'Çalışıyor' : 'Yanıt yok' }}@if (a.sap_latency_ms != null) { <span class="faint"> · {{ a.sap_latency_ms }} ms</span> }</b></li>
-            <li><span class="si" [attr.data-s]="a.status === 'ONLINE' ? 'ok' : a.status === 'WARNING' ? 'warn' : 'bad'"><ui-icon name="monitor" [size]="16" /></span><span class="sk">İzleme</span>
-              <b>{{ a.status === 'ONLINE' ? 'Aktif' : a.status === 'WARNING' ? 'Gecikmeli' : 'Kopuk' }}<span class="faint"> · son veri {{ a.last_data_flow }}</span></b></li>
-            <li><span class="si"><ui-icon name="server" [size]="16" /></span><span class="sk">İzleme ajanı</span><b class="mono">{{ a.agent_id }} · v{{ a.agent_version }}</b></li>
             <li><span class="si"><ui-icon name="shield" [size]="16" /></span><span class="sk">Destek paketi</span><b>{{ t.sla_tier }}</b></li>
             <li><span class="si"><ui-icon name="clock" [size]="16" /></span><span class="sk">Mesai saatleri</span><b>{{ t.business_hours }}</b></li>
           </ul>
@@ -146,6 +161,31 @@ import { DrawerComponent } from '../../shared/drawer.component';
       </section>
       </div>
     </div>
+
+    <!-- Sistem paneli -->
+    <ui-drawer [open]="!!sysCur() && !cur()" label="SAP sistemi" (closed)="sysSel.set(null)">
+      @if (sysCur(); as r) {
+        @let up = upOf(r);
+        <header class="dw-head" [class.red]="r.sap === 'down'">
+          <div class="glass-pills"><span class="glass-pill">{{ r.env }}</span><span class="glass-pill">{{ r.product }}</span></div>
+          <h2 class="mono-h">{{ r.sid }}</h2><p>{{ r.sap === 'up' ? 'Sistem çalışıyor.' : r.sap === 'down' ? 'Uygulama sunucuları yanıt vermiyor, BTC ekibi ilgileniyor.' : 'Agent bağlantısı olmadığı için durum bilinmiyor.' }}</p>
+        </header>
+        <div class="dw-b">
+          <section class="dw-sec"><h4><ui-icon name="server" [size]="15" /> Bileşenler</h4>
+            <ul class="comps">@for (c of comps(r); track c.key) { <li [attr.data-s]="c.state"><span class="grow"><b>{{ c.key }}</b><span class="small muted">{{ c.name }}</span><span class="xs faint">{{ c.note }}</span></span><span class="lvl"><span [class]="'dot ' + cTone[c.state]"></span>{{ cWord[c.state] }}</span></li> }</ul>
+          </section>
+          <section class="dw-sec"><h4><ui-icon name="clock" [size]="15" /> Son 24 saat <span class="grow"></span> <span>%{{ up.pct.toLocaleString('tr-TR') }} erişilebilir</span></h4>
+            <div class="upt" role="img" [attr.aria-label]="'Son 24 saatte yüzde ' + up.pct + ' erişilebilir'">@for (c of up.cells; track $index) { <i [attr.data-s]="c.state" [title]="hm(c.from) + ' ' + cWord[c.state]"></i> }</div>
+            <div class="row xs faint mt-1"><span>24 saat önce</span><span class="grow"></span><span>Şimdi</span></div>
+            @if (up.lost) { <p class="small muted mt-1">{{ r.sap === 'down' ? 'Yaklaşık ' + up.lost + ' dakikadır yanıt yok.' : 'Yaklaşık ' + up.lost + ' dakikadır ölçüm gelmiyor.' }}</p> }
+          </section>
+          <ul class="dw-links">
+            <li><a routerLink="/portal/kaynak" (click)="pick.pick(r.sid)"><ui-icon name="cpu" [size]="16" /><span class="grow">Kaynak kullanımı</span><ui-icon name="arrowRight" [size]="15" /></a></li>
+            <li><a routerLink="/portal/performans" (click)="pick.pick(r.sid)"><ui-icon name="gauge" [size]="16" /><span class="grow">Performans</span><ui-icon name="arrowRight" [size]="15" /></a></li>
+          </ul>
+        </div>
+      }
+    </ui-drawer>
 
     <!-- Kayıt paneli (müşteri görünümü: çözüm önerisi yok) -->
     <ui-drawer [open]="!!cur()" label="Kayıt detayı" (closed)="openRec(null)">
@@ -206,7 +246,14 @@ import { DrawerComponent } from '../../shared/drawer.component';
     :host { --shadow-p: 0 1px 1px rgba(15,23,41,.03), 0 4px 10px -4px rgba(15,23,41,.08), 0 18px 36px -24px rgba(15,23,41,.22); }
     .page { display: flex; flex-direction: column; gap: 18px; }
 
-    ui-band { margin-bottom: 0; }
+    ui-band, .fcards { margin-bottom: 0; } .fc-n small { font-size: 18px; color: var(--text-3); }
+    .sh { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 4px 6px 12px; } .sh h3 { font-family: var(--display); font-size: 17px; font-weight: 700; } .sh .grow, .sc .grow { flex: 1; }
+    button.ks { border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; background: none; }
+    .mono-h { font-family: var(--mono) !important; }
+    .comps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .comps li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; background: var(--surface-2); } .comps li[data-s=down] { background: var(--red-soft); }
+    .comps .grow { flex: 1; display: flex; flex-direction: column; } .comps b { font-weight: 600; }
+    .upt { display: flex; gap: 2px; } .upt i { flex: 1; height: 30px; border-radius: 4px; background: var(--green); } .upt i[data-s=down] { background: var(--red); } .upt i[data-s=unknown] { background: var(--line-2); }
     .b-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 
     /* ---- Premium kart ---- */
@@ -263,7 +310,6 @@ import { DrawerComponent } from '../../shared/drawer.component';
     .row-a { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
     .row-a.on { background: var(--acc-soft); }
     .ok-t { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--green-text); }
-    button.ks { border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; background: none; }
     .fb { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
     .vt { display: inline-flex; padding: 4px; gap: 2px; border-radius: var(--pill); background: var(--navy-soft); }
     .vt button { height: 30px; padding: 0 14px; border: 0; border-radius: var(--pill); background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
@@ -306,6 +352,20 @@ import { DrawerComponent } from '../../shared/drawer.component';
 })
 export class OverviewPage {
   data = inject(SentinelDataService);
+  pick = inject(SystemPick);
+  private crit = inject(CriticalService);
+
+  systems = this.pick.systems;
+  sysSel = signal<string | null>(null);
+  sysCur = computed(() => this.systems().find(s => s.sid === this.sysSel()) ?? null);
+  healthy = computed(() => this.systems().filter(s => s.level === 'ok').length);
+  connected = computed(() => this.systems().filter(s => s.agent !== 'OFFLINE').length);
+  critical = computed(() => this.crit.all().filter(t => t.customerId === this.data.currentTenant().tenant_id && t.status !== 'COZULDU').length);
+  comps = components;
+  cTone = { up: 'green', down: 'red', unknown: 'gray' };
+  cWord = { up: 'Çalışıyor', down: 'Yanıt yok', unknown: 'Bilinmiyor' };
+  upOf(r: SystemRow) { return uptime(r, this.pick.now()); }
+  hm(t: number) { return new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); }
   private router = inject(Router);
   private location = inject(Location);
 
@@ -367,6 +427,9 @@ export class OverviewPage {
   });
   statusText = computed(() => {
     const h = this.health();
+    const a = this.data.currentTenant().agent_health;
+    if (a.sap_rfc_ping === 'FAIL') return 'BTC ekibine haber verildi. Gelişmeleri Kritik Hatalar ekranından izleyebilirsiniz.';
+    if (a.silence_alert) return 'SAP çalışıyor, ancak izleme verisi gelmiyor. BTC ekibi kontrol ediyor.';
     if (h.level !== 'ok') return h.detail;
     const p1 = this.data.tenantIncidents().filter(i => i.severity === 'P1' && i.status !== 'RESOLVED');
     if (p1.length) return `${p1[0].assigned_consultant.name} ilgileniyor, hedef çözüm süresine ${fmtMin(p1[0].sla_remaining_minutes)} var.`;

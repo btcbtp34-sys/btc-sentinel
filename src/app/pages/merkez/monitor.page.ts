@@ -8,6 +8,10 @@ import { SolmanGroup, groupSolman, solmanCount, solmanSeverity, solmanTitle } fr
 import { SentinelDataService } from '../../data/sentinel-data.service';
 import { GroupByComponent } from '../../shared/group-by.component';
 import { groupRows, toggled } from '../../shared/grouping';
+import { LiveService } from '../../data/live.service';
+import { liveRow } from '../../data/metrics';
+import { LiveToggleComponent } from '../../shared/live-toggle.component';
+import { SystemCardComponent } from '../../shared/system-card.component';
 import { KpisComponent } from '../../shared/kpis.component';
 import { ENVS, SystemRow, metricTone } from '../../data/systems';
 import { ChartComponent } from '../../shared/chart.component';
@@ -16,7 +20,6 @@ import { CH, axis, chartOpts, fmtMin, statusInfo } from '../../shared/format';
 import { IconComponent } from '../../shared/icon.component';
 
 type F = 'all' | 'crit' | 'warn' | 'ok';
-const ME = 'Hasan Koçak';
 
 const LV_TONE: Record<string, string> = { ok: 'green', warn: 'amber', crit: 'red' };
 const LV_WORD: Record<string, string> = { ok: 'Sorunsuz', warn: 'Uyarı', crit: 'Kritik' };
@@ -31,7 +34,7 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
 @Component({
   selector: 'app-monitor',
   standalone: true,
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, ChartComponent, KpisComponent, GroupByComponent],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, IconComponent, DrawerComponent, ChartComponent, KpisComponent, GroupByComponent, SystemCardComponent, LiveToggleComponent],
   template: `
     <div class="page dense">
       <ui-kpis [tenant]="tenant()" [env]="env()" (pick)="resetFilters()" />
@@ -42,6 +45,10 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
           }
           <select class="select sm" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="tenant.set($event)">
             <option value="">Tüm müşteriler</option>
+            @if (data.canFocus()) {
+              <option value="@ekip">Sadece ekibim</option>
+              @if (data.scope().direct.size) { <option value="@ozel">Özel yetkililerim</option> }
+            }
             @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
           </select>
           <select class="select sm" aria-label="Ortam" [ngModel]="env()" (ngModelChange)="env.set($event)">
@@ -51,8 +58,8 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
           <select class="select sm" aria-label="Durum" [ngModel]="filter()" (ngModelChange)="filter.set($event)">
             @for (f of filters; track f.key) { <option [value]="f.key">{{ f.label }} ({{ cnt(f.key) }})</option> }
           </select>
-          <select class="select sm" aria-label="Görünüm" [ngModel]="view()" (ngModelChange)="view.set($event)"><option value="table">Tablo</option><option value="cards">Kart</option></select>
-          <button class="btn sm" type="button" (click)="refresh()"><ui-icon name="refresh" [size]="13" /> Ölçümleri yenile</button>
+          <select class="select sm" aria-label="Görünüm" [ngModel]="view()" (ngModelChange)="view.set($event)"><option value="systems">Sistem kartları</option><option value="table">Tablo</option><option value="cards">Müşteri özeti</option></select>
+          <ui-live-toggle />
           <span class="grow"></span>
           <label class="search"><ui-icon name="search" [size]="14" /><input class="input sm" placeholder="Müşteri, SID ara…" aria-label="Ara" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
         </div>
@@ -75,7 +82,8 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
                       <td><span [class]="'tag sm ' + agentTone[r.agent]">{{ agentWord[r.agent] }}</span></td>
                       <td><span [class]="'tag sm ' + sapTone[r.sap]">{{ sapWord[r.sap] }}</span></td>
                       <td><span class="lvl"><span [class]="'dot ' + lvTone[r.level]"></span>{{ lvWord[r.level] }}</span></td>
-                      @for (m of [r.cpu, r.mem, r.disk]; track $index) {
+                      @let v = now(r);
+                      @for (m of [v.cpu, v.mem, v.disk]; track $index) {
                         <td><span class="mt"><span>%{{ m }}</span><span class="mb"><i [style.width.%]="m" [attr.data-t]="mTone(m)"></i></span></span></td>
                       }
                       <td>{{ r.backlog }}</td>
@@ -86,6 +94,15 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
               @if (!rows().length) { <tr><td colspan="9" class="empty-s">Bu filtrede sistem yok.</td></tr> }
             </tbody>
           </table>
+          </div>
+        } @else if (view() === 'systems') {
+          <div class="sgs">
+            @for (t of cardTenants(); track t.tenant_id) {
+              <section>
+                <header><h3>{{ t.short_name }}</h3><span class="small muted">{{ t.sla_tier }}</span><span class="grow"></span><button type="button" class="lnk" (click)="openT(t.tenant_id)">Müşteri ayrıntısı <ui-icon name="arrowRight" [size]="13" /></button></header>
+                <div class="scs" [attr.data-n]="rowsOf(t.tenant_id).length">@for (r of rowsOf(t.tenant_id); track r.sid) { <ui-system-card staff [r]="r" [on]="sel() === r.tenant_id" (pick)="openT(r.tenant_id)" /> }</div>
+              </section>
+            } @empty { <p class="empty-s">Bu filtrede sistem yok.</p> }
           </div>
         } @else {
           <ul class="ilist">
@@ -196,8 +213,8 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
             <ul class="sysl">
               @for (r of systemsOf(t.tenant_id); track r.sid) {
                 <li><span [class]="'dot ' + lvTone[r.level]"></span><b class="mono">{{ r.sid }}</b><span class="tag sm outline">{{ r.env }}</span><span class="grow"></span>
-                  <span class="sm-m" [attr.data-t]="mTone(r.cpu)">CPU <b>%{{ r.cpu }}</b></span>
-                  <span class="sm-m" [attr.data-t]="mTone(r.mem)">Bellek <b>%{{ r.mem }}</b></span>
+                  <span class="sm-m" [attr.data-t]="mTone(now(r).cpu)">CPU <b>%{{ now(r).cpu }}</b></span>
+                  <span class="sm-m" [attr.data-t]="mTone(now(r).mem)">Bellek <b>%{{ now(r).mem }}</b></span>
                   <span class="sm-m" [attr.data-t]="mTone(r.disk)">Disk <b>%{{ r.disk }}</b></span>
                 </li>
               }
@@ -272,6 +289,7 @@ const AGENT_WORD: Record<string, string> = { ONLINE: 'Bağlı', WARNING: 'Gecikm
   `,
   styles: [`
     .portal { margin-left: auto; }
+    .sgs { display: flex; flex-direction: column; gap: 26px; padding: 14px 20px 22px; } .sgs header { display: flex; align-items: baseline; gap: 10px; padding: 0 4px 10px; } .sgs h3 { font-family: var(--display); font-size: 17px; font-weight: 700; } .sgs .grow { flex: 1; }
     .dw-acts .rc-acts { margin-top: 0; }
     .sysl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     .sysl li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; background: var(--surface-2); font-size: 12.5px; }
@@ -289,6 +307,7 @@ export class MonitorPage {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private location = inject(Location);
+  private live = inject(LiveService);
   tick = signal(0);
 
   filters: { key: F; label: string }[] = [
@@ -298,7 +317,7 @@ export class MonitorPage {
   q = signal('');
   tenant = signal(this.route.snapshot.queryParamMap.get('firma') ?? '');
   env = signal(this.route.snapshot.queryParamMap.get('ortam') ?? '');
-  view = signal<'table' | 'cards'>('table');
+  view = signal<'systems' | 'table' | 'cards'>(this.data.systemRows().length <= 24 ? 'systems' : 'table');
   envs = ENVS;
   groupOpts = [{ key: 'customer', label: 'Müşteri' }, { key: 'env', label: 'Ortam' }];
   agentTone: Record<string, string> = { ONLINE: 'green', WARNING: 'amber', OFFLINE: 'red' };
@@ -332,7 +351,7 @@ export class MonitorPage {
 
   private base = computed(() => {
     const q = this.q().trim().toLocaleLowerCase('tr');
-    return this.data.systemRows().filter(r => (!this.tenant() || r.tenant_id === this.tenant()) && (!this.env() || r.env === this.env())
+    return this.data.systemRows().filter(r => (this.data.inTenant(this.tenant(), r.tenant_id)) && (!this.env() || r.env === this.env())
       && (!q || `${r.tenant.short_name} ${r.tenant.company_name} ${r.sid} ${r.product} ${r.tenant_id}`.toLocaleLowerCase('tr').includes(q)));
   });
   cnt(f: F) { return this.base().filter(r => f === 'all' || r.level === f).length; }
@@ -348,10 +367,12 @@ export class MonitorPage {
   });
   /** Kart görünümü: filtreye uyan sistemi olan müşteriler */
   cardTenants = computed(() => [...new Map(this.rows().map(r => [r.tenant_id, r.tenant] as const)).values()]);
+  rowsOf(id: string) { return this.rows().filter(r => r.tenant_id === id).sort((a, b) => ENVS.indexOf(a.env) - ENVS.indexOf(b.env)); }
   systemsOf(id: string) { return this.data.systemRows().filter(r => r.tenant_id === id); }
   resetFilters() { this.filter.set('all'); this.q.set(''); }
-  refresh() { this.data.refreshTelemetry(); this.data.notify('Ölçümler yenilendi.', 'info', 'Yenilendi'); }
-  viewPortal(t: Tenant) { this.data.currentTenantId.set(t.tenant_id); this.router.navigateByUrl('/portal/genel-bakis'); }
+  /** Satırın o anki canlı ölçümü */
+  now(r: SystemRow) { return liveRow(r, this.live.now()); }
+  viewPortal(t: Tenant) { this.data.currentTenantId.set(t.tenant_id); this.router.navigateByUrl('/portal/izleme'); }
 
   /* ---- Gruplama ---- */
   group = signal('');
@@ -406,21 +427,21 @@ export class MonitorPage {
     this.location.replaceState(this.router.serializeUrl(this.router.createUrlTree([], { relativeTo: this.route, queryParams: { musteri: id } })));
   }
   notifyBasis(t: Tenant) {
-    this.data.noteTenant(t.tenant_id, ME, `${this.basisOf(t)} ve müşteri Basis ekibine haber verildi.`);
+    this.data.noteTenant(t.tenant_id, this.data.me(), `${this.basisOf(t)} ve müşteri Basis ekibine haber verildi.`);
     this.data.notify(`${this.basisOf(t)} ve ${t.short_name} Basis ekibi bilgilendirildi.`, 'success', 'Haber verildi');
   }
   addNote(t: Tenant) {
     const x = this.draft.trim();
     if (!x) return;
-    this.data.noteTenant(t.tenant_id, ME, x);
+    this.data.noteTenant(t.tenant_id, this.data.me(), x);
     this.draft = '';
     this.noteFor.set(null);
     this.data.notify('Not eklendi.');
   }
-  ack(id: string) { this.data.acknowledgeAlert(id, ME); this.data.notify('Alarm üstlenildi.'); }
+  ack(id: string) { this.data.acknowledgeAlert(id, this.data.me()); this.data.notify('Alarm üstlenildi.'); }
   ackAll(t: Tenant) {
     const list = this.openAgentAlerts(t.tenant_id);
-    list.forEach(a => this.data.acknowledgeAlert(a.id, ME));
+    list.forEach(a => this.data.acknowledgeAlert(a.id, this.data.me()));
     this.data.notify(`${list.length} agent alarmı üstlenildi.`);
   }
 }

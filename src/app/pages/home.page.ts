@@ -28,6 +28,10 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
         <div class="hi"><h1>{{ greeting() }}</h1><p>{{ headline() }}</p></div>
         <select class="select" aria-label="Müşteri" [ngModel]="tenant()" (ngModelChange)="tenant.set($event)">
           <option value="">Tüm müşteriler</option>
+            @if (data.canFocus()) {
+              <option value="@ekip">Sadece ekibim</option>
+              @if (data.scope().direct.size) { <option value="@ozel">Özel yetkililerim</option> }
+            }
           @for (t of data.tenants(); track t.tenant_id) { <option [value]="t.tenant_id">{{ t.short_name }}</option> }
         </select>
         <select class="select" aria-label="Ortam" [ngModel]="env()" (ngModelChange)="env.set($event)">
@@ -62,14 +66,14 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
 
       <!-- Müşteri sağlık matrisi -->
       <section class="card mx-c">
-        <div class="card-h"><h3>Müşteri sağlığı</h3><span class="muted">Ayrıntı için müşteriye basın</span><a class="more" routerLink="/merkez/izleme">Canlı izleme <ui-icon name="arrowRight" [size]="13" /></a></div>
-        <div class="mx">
+        <div class="card-h"><h3>Müşteri sağlığı</h3><span class="mxn">@for (l of levels(); track l.key) { <span class="lvl"><span [class]="'dot ' + lvTone[l.key]"></span>{{ l.n }} {{ lvWord[l.key].toLocaleLowerCase('tr') }}</span> }</span><a class="more" routerLink="/merkez/izleme">Canlı izleme <ui-icon name="arrowRight" [size]="13" /></a></div>
+        <div class="mx" [style.--c6]="cols(6)" [style.--c4]="cols(4)" [style.--c3]="cols(3)">
           @for (c of shown(); track c.id) {
-            <a class="mxc" [attr.data-l]="c.level" routerLink="/merkez/izleme" [queryParams]="{ musteri: c.id }">
-              <span class="mxt"><span class="lvl"><span [class]="'dot ' + lvTone[c.level]"></span>{{ lvWord[c.level] }}</span><small>{{ c.open }} açık kayıt</small></span>
-              <b>{{ c.name }}</b>
-              <small class="mxs">{{ c.state }}</small>
-              <span class="mxe">@for (r of c.systems; track r.sid) { <span class="tag sm outline" [title]="r.sid + ': ' + lvWord[r.level]">{{ r.env }} <span [class]="'dot ' + lvTone[r.level]"></span></span> }</span>
+            <a class="mxc" [attr.data-l]="c.level" routerLink="/merkez/izleme" [queryParams]="{ musteri: c.id }" [attr.aria-label]="c.name + ', ' + lvWord[c.level] + ': ' + c.state + ', ' + c.open + ' açık kayıt'">
+              <span class="mxi"><ui-icon [name]="c.level === 'ok' ? 'check' : c.level === 'crit' ? 'zap' : 'alert'" [size]="17" /></span>
+              <span class="mxb"><b>{{ c.name }}</b><small>{{ c.state }}</small></span>
+              @if (c.open) { <span class="mxo"><b>{{ c.open }}</b> kayıt</span> }
+              <span class="mxe">@for (r of c.systems; track r.sid) { <span [attr.data-l]="r.level" [title]="r.sid + ': ' + lvWord[r.level]"><i></i>{{ r.env }}</span> }</span>
             </a>
           } @empty { <p class="muted">Bu filtrede müşteri yok.</p> }
         </div>
@@ -177,16 +181,20 @@ interface Due { id: string; sev: string; title: string; tenant: string; owner: s
     .due .tag { height: 24px; } .due .lvl { min-width: 52px; }
 
     .mx-c { margin-top: 18px; }
-    .mx { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 12px; padding: 14px 20px 20px; }
-    .mxc { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: inherit; transition: border-color .15s, box-shadow .15s; }
-    .mxc[data-l=crit] { background: linear-gradient(160deg, var(--red-soft), var(--surface) 46%); } .mxc[data-l=warn] { background: linear-gradient(160deg, var(--amber-soft), var(--surface) 46%); }
-    .mxc:hover { border-color: var(--acc-2); box-shadow: 0 12px 24px -18px rgba(11,31,75,.5); }
-    .mxc b { font-size: 15px; font-weight: 600; margin-top: 6px; } .mxc small { font-size: 12.5px; color: var(--text-3); }
-    .mxc[data-l=crit] .lvl, .mxc[data-l=warn] .lvl { background: var(--surface); }
+    .mxn { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+    /* Son satır da genişleyip satırı doldurur */
+    .mx { --c: var(--c4); display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 20px 20px; }
+    @media (min-width: 1700px) { .mx { --c: var(--c6); } } @media (max-width: 1200px) { .mx { --c: var(--c3); } } @media (max-width: 860px) { .mx { --c: 2; } } @media (max-width: 560px) { .mx { --c: 1; } }
+    .mxc { --t: var(--green); --ts: var(--green-soft); --tt: var(--green-text); flex: 1 1 calc((100% - (var(--c) - 1) * 12px) / var(--c) - 1px); min-width: 0; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); color: inherit; transition: border-color .18s, box-shadow .18s, transform .18s; }
+    .mxc[data-l=warn] { --t: var(--amber); --ts: var(--amber-soft); --tt: var(--amber-text); } .mxc[data-l=crit] { --t: var(--red); --ts: var(--red-soft); --tt: var(--red-text); background: var(--red-soft); border-color: transparent; }
+    .mxc:hover { transform: translateY(-2px); border-color: var(--t); box-shadow: 0 14px 26px -18px rgba(11,31,75,.45); } .mxc:focus-visible { outline: 3px solid var(--acc-2); outline-offset: 2px; }
+    .mxi { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--ts); color: var(--tt); } .mxc[data-l=crit] .mxi { background: var(--red); color: var(--surface); }
+    .mxb { min-width: 0; } .mxb b, .mxb small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mxb b { font-size: 15px; font-weight: 600; line-height: 1.3; } .mxb small { font-size: 12.5px; color: var(--tt); } .mxc[data-l=ok] .mxb small { color: var(--text-3); }
+    .mxo { align-self: start; font-size: 12px; color: var(--text-2); white-space: nowrap; } .mxo b { font-family: var(--display); font-size: 17px; font-weight: 700; color: var(--text); }
+    .mxe { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .mxe span { font-size: 11.5px; font-weight: 500; color: var(--text-3); } .mxe i { display: block; height: 5px; margin-bottom: 4px; border-radius: 99px; background: var(--green); }
+    .mxe [data-l=warn] { color: var(--amber-text); } .mxe [data-l=warn] i { background: #e09a1b; } .mxe [data-l=crit] { color: var(--red-text); } .mxe [data-l=crit] i { background: var(--red); }
+    @media (prefers-reduced-motion: reduce) { .mxc:hover { transform: none; } }
     .mx-m { display: flex; justify-content: center; padding: 0 0 18px; margin-top: -4px; }
-    .mxc b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mxt { display: flex; align-items: center; justify-content: space-between; }
-    .mxe { display: flex; gap: 6px; margin-top: 8px; }
     .card-h { display: flex; align-items: center; gap: 10px; }
     .card-h h3 { flex: 1; }
     .cnt { min-width: 26px; height: 26px; padding: 0 8px; border-radius: var(--pill); display: inline-grid; place-items: center; font-size: 12.5px; font-weight: 700; background: var(--c-peach-soft); color: var(--c-peach-text); }
@@ -266,7 +274,7 @@ export class HomePage {
   kinds = [{ key: 'alarm', label: 'alarm', icon: 'siren' }, { key: 'olay', label: 'olay', icon: 'ticket' }, { key: 'agent', label: 'agent', icon: 'activity' }] as const;
   kindIcon: Record<string, string> = { alarm: 'siren', olay: 'ticket', agent: 'activity' };
   gts = computed(() => buildGeneralTickets(this.data.tenants(), this.data.solman(), this.data.incidents(), this.data.alerts())
-    .filter(g => !this.tenant() || g.tenantId === this.tenant()));
+    .filter(g => this.data.inTenant(this.tenant(), g.tenantId)));
   openGts = computed(() => this.gts().filter(g => !this.allDone(g)).length);
   expanded = signal<Set<string>>(new Set());
   basis = computed(() => this.data.consultants().filter(c => c.modules.includes('BASIS')));
@@ -291,14 +299,14 @@ export class HomePage {
     this.data.notify(`${g.id} ve bağlı ${g.items.length} kayıt ${who} kişisine atandı.`, 'success', 'Atandı');
   }
   informAll(g: GeneralTicket) {
-    this.data.noteTenant(g.tenantId, 'Hasan Koçak', `${g.id} için müşteriye toplu bilgi verildi: ${g.title}.`);
+    this.data.noteTenant(g.tenantId, this.data.me(), `${g.id} için müşteriye toplu bilgi verildi: ${g.title}.`);
     this.data.notify(`${g.tenantName} Basis ekibine tek e-posta gönderildi (${g.items.length} kayıt).`, 'info', 'Gönderildi');
   }
   closeAll(g: GeneralTicket) {
     for (const x of g.items.filter(i => !i.done)) {
-      if (x.kind === 'alarm' && x.root) this.data.closeSolman(x.id, 'Hasan Koçak');
+      if (x.kind === 'alarm' && x.root) this.data.closeSolman(x.id, this.data.me());
       if (x.kind === 'olay') this.data.setStatus(x.id, 'RESOLVED', 'Çözüldü', 'Operasyon', `Genel ticket ${g.id} ile birlikte kapatıldı.`);
-      if (x.kind === 'agent') this.data.acknowledgeAlert(x.id, 'Hasan Koçak');
+      if (x.kind === 'agent') this.data.acknowledgeAlert(x.id, this.data.me());
     }
     this.data.notify(`${g.id} ve bağlı tüm kayıtlar kapatıldı.`, 'success', 'Kapatıldı');
   }
@@ -312,13 +320,13 @@ export class HomePage {
   slaTone = slaTone;
   fmt = fmtMin;
 
-  rows = computed(() => this.data.systemRows().filter(r => (!this.tenant() || r.tenant_id === this.tenant()) && (!this.env() || r.env === this.env())));
-  private tenants = computed(() => this.data.tenants().filter(t => !this.tenant() || t.tenant_id === this.tenant()));
+  rows = computed(() => this.data.systemRows().filter(r => (this.data.inTenant(this.tenant(), r.tenant_id)) && (!this.env() || r.env === this.env())));
+  private tenants = computed(() => this.data.tenants().filter(t => this.data.inTenant(this.tenant(), t.tenant_id)));
   /** Açık olaylar (yalnızca canlı sistemden gelir) ve açık kök alarmlar */
-  private incs = computed(() => this.data.incidents().filter(i => (!this.tenant() || i.tenant_id === this.tenant()) && (!this.env() || this.env() === 'PRD')
+  private incs = computed(() => this.data.incidents().filter(i => (this.data.inTenant(this.tenant(), i.tenant_id)) && (!this.env() || this.env() === 'PRD')
     && i.status !== 'RESOLVED' && i.status !== 'CLOSED'));
   private alarms = computed(() => this.data.solman().filter(a => !a.parent_id && !a.closed
-    && (!this.tenant() || a.tenant_id === this.tenant()) && (!this.env() || solmanEnv(a) === this.env())));
+    && (this.data.inTenant(this.tenant(), a.tenant_id)) && (!this.env() || solmanEnv(a) === this.env())));
 
   /** Süresi en yakın 5 kayıt; olaya bağlı alarm ayrıca gösterilmez */
   due = computed<Due[]>(() => {
@@ -340,11 +348,25 @@ export class HomePage {
       if (!systems.length) return [];
       const worst = [...systems].sort((a, b) => o[a.level] - o[b.level])[0];
       const h = tenantHealth(t);
-      const state = worst.level === 'ok' ? 'Her şey yolunda' : worst.env === 'PRD' && h.level !== 'ok' ? h.title : `${worst.sid} kaynak sınırında`;
+      const state = worst.level === 'ok' ? 'Her şey yolunda' : worst.env === 'PRD' && h.level !== 'ok' ? h.title : this.why(worst);
       return [{ id: t.tenant_id, name: t.short_name, level: worst.level, state, systems,
         open: this.incs().filter(i => i.tenant_id === t.tenant_id).length + this.alarms().filter(a => a.tenant_id === t.tenant_id).length }];
     }).sort((a, b) => o[a.level] - o[b.level] || b.open - a.open);
   });
+
+  /** Canlı olmayan sistemin ya da kaynağın kısa sorunu */
+  private why(r: SystemRow) {
+    if (r.agent === 'OFFLINE') return `${r.env}: bağlantı koptu`;
+    if (r.sap === 'down') return `${r.env}: SAP yanıt vermiyor`;
+    const m = ([['disk', r.disk], ['bellek', r.mem], ['CPU', r.cpu]] as const).reduce((a, b) => (b[1] > a[1] ? b : a));
+    return `${r.env}: ${m[0]} %${m[1]} dolu`;
+  }
+  levels = computed(() => ['crit', 'warn', 'ok'].map(key => ({ key, n: this.matrix().filter(c => c.level === key).length })).filter(l => l.n));
+  /** Satırda en az boşluk bırakan sütun sayısı */
+  cols(max: number) {
+    const n = this.shown().length, gap = (c: number) => Math.ceil(n / c) * c - n;
+    return n <= max ? Math.max(1, n) : [max, max - 1].reduce((a, b) => (gap(b) < gap(a) ? b : a));
+  }
 
   /** En sorunlu müşteriler önde; kalanı düğmeyle açılır */
   readonly LIMIT = 21;

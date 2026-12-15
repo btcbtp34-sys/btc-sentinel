@@ -13,29 +13,43 @@ Tarayıcı: http://localhost:4300
 
 ## Giriş ve roller
 
-Uygulama `/giris` ekranıyla açılır. Rol seçilip giriş yapılır (e-posta ve şifre önceden doldurulmuştur):
+`/giris` dört giriş ekranına açılır. Her rolün kendi adresi vardır; e-posta ve şifre önceden doludur, altındaki listeden başka bir demo hesabı seçilebilir.
 
-| Rol | Gördüğü ekranlar | Müşteri seçimi |
+| Giriş | Adres | Gördüğü veri |
 |---|---|---|
-| Müşteri kullanıcısı | Müşteri Portalı | Girişte şirket seçilir, sonra sabittir |
-| BTC Operasyon | Genel Bakış, Canlı İzleme, Sistem Alarmları, Triage, Yönetim | Müşteri portalına Canlı İzleme panelindeki **Müşteri gözüyle bak** ile geçilir |
-| Müşteri IT / Basis | Agent Konsolu, Müşteri Portalı | Girişte şirket seçilir, sonra sabittir |
+| Müşteri | `/giris/musteri` | Yalnızca kendi şirketi |
+| Danışman | `/giris/danisman` | Ekibinin müşterileri + kişiye özel yetkileri. Nöbetteyken yalnızca o nöbette kendisine verilen müşteriler |
+| Takım lideri | `/giris/takim-lideri` | Danışman ekranları + Ekibim (yük, nöbet, çağrı listesi eksikleri) |
+| Backoffice | `/giris/backoffice` | Bütün yönetim ekranları; Özet'teki kayıtlardan ilgili operasyon ekranı açılır |
 
-Yetkisi olmayan sayfaya girilirse rolün ana sayfasına yönlendirilir. Rol değiştirmek için sağ üstteki kullanıcı menüsünden **Çıkış yap / rol değiştir**.
+Sağ üstteki profil menüsünden tek tıkla başka role geçilir ve **Demo verisini sıfırla** ile başlangıç durumuna dönülür. Yetkisi olmayan adrese giren kişi kendi ana sayfasına yönlendirilir.
 
 ## Ekranlar
 
 | Alan | Rota | İçerik |
 |---|---|---|
-| Genel Bakış | `/` | BTC ekibinin tek özet ekranı: özet kutuları, sunucu yükü, süresi yaklaşan kayıtlar, müşteri sağlığı, genel ticketlar, ekip yükü |
-| Müşteri Portalı | `/portal/genel-bakis` | Sistem durumu, KPI'lar, 7 günlük hata eğilimi, modül dağılımı, en çok hata veren T-kodlar |
-| | `/portal/olaylar` | Olay listesi + sağdan açılan detay (Özet / Mesajlar / Geçmiş / Teknik) |
-| | `/portal/asistan` | AI asistan (canlı veri sorgusu + çözüm rehberi, grafik/tablo cevapları) |
-| Operasyon Merkezi | `/merkez/izleme` | Her SAP sistemi (PRD/QAS/DEV) bir satır: agent, SAP, CPU, bellek, disk, bekleyen kayıt. Müşteri/ortam gruplama, kart görünümü, sağ panel |
-| | `/merkez/alarmlar` | Sistem alarmları tablosu: müşteri ve kayıt adına göre gruplama, satırdan atama, sağ panel |
-| | `/merkez/triage` | Olay tablosu: aynı gruplama ve filtreler; sağ panelde AI analizi, benzer vakalar, atama, kapatma |
-| | `/merkez/yonetim` | Müşteriler ve ekipler, uyarı kuralları, bilgi bankası (RAG), tekilleştirme kuralları |
-| Müşteri Sunucusu | `/agent` | Agent yerel konsolu: topoloji, yerel kuyruk gönderimi, bağlantı testleri, canlı log |
+| Müşteri portalı | `/portal/izleme` | SAP sistemleri, bileşen sağlığı, 24 saatlik erişilebilirlik, kayıtlar ve mesajlar |
+| | `/portal/kritik` | Kritik hatalar ve müşteriye açık geçmiş. Çağrı adımları, telefonlar ve ekip içi notlar gösterilmez |
+| | `/portal/kaynak` | CPU, RAM, HANA belleği, disk doluluğu |
+| | `/portal/performans` | Yanıt süreleri, iş süreçleri, SM37, ST22, aktif kullanıcı |
+| Operasyon | `/` | Genel Bakış |
+| | `/merkez/kritik` | Kritik hatalar: çağrı sırası, üzerine alma, işlem girme, müşteri e-postaları |
+| | `/merkez/izleme`, `/merkez/alarmlar`, `/merkez/triage` | Canlı izleme, sistem alarmları, triage kuyruğu |
+| | `/merkez/ekibim` | Takım liderinin ekranı |
+| Backoffice | `/backoffice` | Tamamlanması gerekenler ve işlem kaydı |
+| | `/backoffice/ekipler` | Ekipler ve danışmanlar, pasife alma ve devir |
+| | `/backoffice/musteriler` | Müşteriler, SAP sistemleri, sorumlu ekipler, bildirim alıcıları, kişiye özel yetkiler |
+| | `/backoffice/nobet` | Aylık hafta sonu nöbet planı; müşteriler nöbetçilere tek tek paylaştırılır |
+| | `/backoffice/kurallar` | Kritik hata kuralları ve örnek alarmla deneme |
+| | `/backoffice/cagri-listesi` | Şirket başına Danışman 1 ve Danışman 2 |
+| | `/backoffice/ayarlar` | Uyarı kuralları, bilgi bankası, tekilleştirme (eski Yönetim) |
+
+## Örnek veri
+
+- Telefon araması ve e-posta gönderimi yapılmaz; sonuçları ekrandan seçilir ve kayda yazılır.
+- Organizasyon (`data/org.service.ts`) ve kritik kayıtlar (`data/critical.service.ts`) tarayıcıda saklanır, açık sekmeler arasında eşitlenir.
+- Portal grafikleri `data/metrics.ts` ile üretilir.
+- Yetki kontrolü yalnızca arayüzdedir. Gerçek sistemde aynı süzme sunucuda yapılmalıdır.
 
 ## Teknik
 
